@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>寵物 spritesheet</title>
+<style>
+body{margin:0;padding:24px;background:#f4f6fd;color:#1a2042;font:16px/1.5 "Segoe UI","Microsoft JhengHei UI",sans-serif}
+button{font:inherit;min-height:44px;padding:0 16px;margin-right:8px;border:0;border-radius:12px;background:#24398f;color:#fff;cursor:pointer}
+main{display:grid;grid-template-columns:repeat(auto-fill,192px);gap:12px;margin-top:20px}
+figure{margin:0;background:#a9c4f5;border-radius:12px;overflow:hidden;text-align:center}
+figure:nth-child(even){background:#2b3358;color:#fff}
+svg{display:block}
+</style>
+</head>
+<body>
+<p>改 <code>draw.js</code> 後重新整理。兩個檔案放進 <code>assets/pets/captain/</code>；圖檔先用 <code>quantize.py</code> 縮小。</p>
+<button data-suit="captain">下載船長</button><button data-suit="sage">下載軍師</button>
+<main></main>
+<script src="draw.js"></script>
+<script>
+const NAMES={captain:['captain','船長阿浮','卡在游泳圈裡的胖企鵝船長'],sage:['sage','軍師阿浮','卡在游泳圈裡的胖企鵝軍師']};
+const cell=(suit,clip,n)=>`<svg xmlns="http://www.w3.org/2000/svg" width="${CELL.w}" height="${CELL.h}" viewBox="${-CELL.w/2} 0 ${CELL.w} ${CELL.h}" font-family="Microsoft JhengHei UI, sans-serif">${draw(suit,clip[0],n/clip[2],clip[4],clip[5])}</svg>`;
+
+async function sheet(suit){
+  const rows=CLIPS.reduce((sum,c)=>sum+Math.ceil(c[2]/CELL.columns),0),canvas=Object.assign(document.createElement('canvas'),{width:CELL.w*CELL.columns,height:CELL.h*rows}),to=canvas.getContext('2d');
+  let row=0;
+  for(const clip of CLIPS){
+    for(let n=0;n<clip[2];n++){
+      const image=new Image();
+      image.src='data:image/svg+xml,'+encodeURIComponent(cell(suit,clip,n));
+      await image.decode();
+      to.drawImage(image,n%CELL.columns*CELL.w,(row+Math.floor(n/CELL.columns))*CELL.h);
+    }
+    row+=Math.ceil(clip[2]/CELL.columns);
+  }
+  return canvas.toDataURL('image/png');
+}
+
+function manifest(suit){
+  const states={};let row=0;
+  for(const [state,below,frames,ms,,lang] of CLIPS){states[state+(below===null?'':`@${below}`)+(lang?`:${lang}`:'')]={row,frames,ms};row+=Math.ceil(frames/CELL.columns)}
+  const [id,displayName,description]=NAMES[suit];
+  return JSON.stringify({id,displayName,description,spritesheetPath:'spritesheet.png',ebbisle:{hanging:true,states}},null,2)+'\n';
+}
+
+const save=(href,download)=>Object.assign(document.createElement('a'),{href,download}).click();
+for(const b of document.querySelectorAll('button'))b.onclick=async()=>{save(await sheet(b.dataset.suit),'spritesheet.png');save('data:application/json,'+encodeURIComponent(manifest(b.dataset.suit)),'pet.json')};
+
+const main=document.querySelector('main');
+main.innerHTML=CLIPS.map(c=>`<figure><div></div>${c[0]}${c[1]===null?'':' @'+c[1]}${c[5]?' :'+c[5]:''}</figure>`).join('');
+const views=[...main.querySelectorAll('div')];
+setInterval(()=>views.forEach((v,i)=>{const n=Math.floor(performance.now()/CLIPS[i][3])%CLIPS[i][2];if(v.n!==n){v.n=n;v.innerHTML=cell('captain',CLIPS[i],n)}}),40);
+</script>
+</body>
+</html>

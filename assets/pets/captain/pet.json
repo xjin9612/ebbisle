@@ -1,0 +1,116 @@
+{
+  "id": "captain",
+  "displayName": "船長阿浮",
+  "description": "卡在游泳圈裡的胖企鵝船長",
+  "spritesheetPath": "spritesheet.png",
+  "ebbisle": {
+    "hanging": true,
+    "states": {
+      "idle": {
+        "row": 0,
+        "frames": 16,
+        "ms": 200
+      },
+      "idle@60": {
+        "row": 2,
+        "frames": 16,
+        "ms": 200
+      },
+      "idle@30": {
+        "row": 4,
+        "frames": 16,
+        "ms": 200
+      },
+      "running": {
+        "row": 6,
+        "frames": 8,
+        "ms": 90
+      },
+      "running@60": {
+        "row": 7,
+        "frames": 8,
+        "ms": 90
+      },
+      "running@30": {
+        "row": 8,
+        "frames": 8,
+        "ms": 90
+      },
+      "busy": {
+        "row": 9,
+        "frames": 8,
+        "ms": 110
+      },
+      "waiting": {
+        "row": 10,
+        "frames": 8,
+        "ms": 110
+      },
+      "swamped": {
+        "row": 11,
+        "frames": 8,
+        "ms": 110
+      },
+      "stuck": {
+        "row": 12,
+        "frames": 8,
+        "ms": 300
+      },
+      "sleep": {
+        "row": 13,
+        "frames": 8,
+        "ms": 300
+      },
+      "low": {
+        "row": 14,
+        "frames": 8,
+        "ms": 120
+      },
+      "empty": {
+        "row": 15,
+        "frames": 8,
+        "ms": 220
+      },
+      "offline": {
+        "row": 16,
+        "frames": 8,
+        "ms": 200
+      },
+      "done": {
+        "row": 17,
+        "frames": 8,
+        "ms": 90
+      },
+      "reset": {
+        "row": 18,
+        "frames": 16,
+        "ms": 110
+      },
+      "hurry": {
+        "row": 20,
+        "frames": 8,
+        "ms": 90
+      },
+      "poke": {
+        "row": 21,
+        "frames": 8,
+        "ms": 120
+      },
+      "waiting:en": {
+        "row": 22,
+        "frames": 8,
+        "ms": 110
+      },
+      "reset:en": {
+        "row": 23,
+        "frames": 16,
+        "ms": 110
+      },
+      "hurry:en": {
+        "row": 25,
+        "frames": 8,
+        "ms": 90
+      }
+    }
+  }
+}
