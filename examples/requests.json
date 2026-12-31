@@ -1,0 +1,23 @@
+{
+ "requests": {
+  "r1": {
+   "session": "claude:1",
+   "account": null,
+   "project": "web-app",
+   "what": "執行指令",
+   "text": "git fetch origin && git rebase origin/main && python3 -m unittest discover -s tests",
+   "always": {"label": "永遠允許", "adds": "Bash(git fetch *)、Bash(git rebase *)、Bash(python3 -m unittest *)（存到這個專案，只給你用）"},
+   "at": 1798179590
+  },
+  "r2": {
+   "session": "claude:2",
+   "account": "Claude 工作",
+   "project": "官網",
+   "what": "修改檔案",
+   "text": "src/頁首.ts\n  export function header() {\n-   const title = \"舊標題\"\n+   const title = \"新標題\"\n+   const link = home()\n    return render(title)\n  }",
+   "diff": true,
+   "always": {"label": "這次對話都允許", "adds": "自動接受修改檔案（到這次對話結束）"},
+   "at": 1798179595
+  }
+ }
+}

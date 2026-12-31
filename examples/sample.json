@@ -1,0 +1,228 @@
+{
+ "usage": {
+  "providers": [
+   {
+    "id": "claude",
+    "name": "Claude",
+    "as_of": 1798179600,
+    "error": null,
+    "windows": [
+     {
+      "id": "five_hour",
+      "label": "5 小時",
+      "used_percent": 82,
+      "remaining_amount": null,
+      "resets_at": 1798186800,
+      "minutes": 300
+     },
+     {
+      "id": "seven_day",
+      "label": "每週",
+      "used_percent": 40,
+      "remaining_amount": null,
+      "resets_at": 1798506000,
+      "minutes": 10080
+     }
+    ]
+   },
+   {
+    "id": "codex",
+    "name": "Codex",
+    "as_of": 1798179480,
+    "error": null,
+    "windows": [
+     {
+      "id": "c5",
+      "label": "5 小時",
+      "used_percent": 28,
+      "remaining_amount": null,
+      "resets_at": 1798189500,
+      "minutes": 300
+     },
+     {
+      "id": "cw",
+      "label": "每週",
+      "used_percent": 20,
+      "remaining_amount": null,
+      "resets_at": 1798596000,
+      "minutes": 10080
+     }
+    ]
+   },
+   {
+    "id": "agy",
+    "name": "Antigravity",
+    "as_of": 1798179480,
+    "error": null,
+    "windows": [
+     {
+      "id": "g5",
+      "label": "Gemini · 5 小時",
+      "used_percent": 9,
+      "remaining_amount": null,
+      "resets_at": 1798195200,
+      "minutes": 300
+     },
+     {
+      "id": "gw",
+      "label": "Gemini · 每週",
+      "used_percent": 30,
+      "remaining_amount": null,
+      "resets_at": 1798246800,
+      "minutes": 10080
+     },
+     {
+      "id": "p5",
+      "label": "Claude／GPT · 5 小時",
+      "used_percent": 0,
+      "remaining_amount": null,
+      "resets_at": 1798196600,
+      "minutes": 300
+     },
+     {
+      "id": "pw",
+      "label": "Claude／GPT · 每週",
+      "used_percent": 45,
+      "remaining_amount": null,
+      "resets_at": 1798479600,
+      "minutes": 10080
+     }
+    ]
+   }
+  ],
+  "trend": {
+   "days": [5, 6, 0, 1, 2, 3, 4],
+   "dates": ["11/26", "11/27", "11/28", "11/29", "11/30", "12/1", "12/2", "12/3", "12/4", "12/5", "12/6", "12/7", "12/8", "12/9", "12/10", "12/11", "12/12", "12/13", "12/14", "12/15", "12/16", "12/17", "12/18", "12/19", "12/20", "12/21", "12/22", "12/23", "12/24", "12/25"],
+   "rows": [
+    {"name": "Claude", "values": [14, 8, 16, 11, 12, 10, 7], "month": [0, 5, 10, 2, 7, 12, 4, 9, 1, 6, 11, 3, 8, 0, 5, 10, 2, 7, 12, 4, 9, 1, 6, 14, 8, 16, 11, 12, 10, 7], "change": 11, "unused": 12},
+    {"name": "Codex", "values": [4, 2, 11, 9, 6, 9, 5], "month": [0, 6, 2, 8, 4, 0, 6, 2, 8, 4, 0, 6, 2, 8, 4, 0, 6, 2, 8, 4, 0, 6, 2, 4, 2, 11, 9, 6, 9, 5], "change": -6},
+    {"name": "Antigravity · Gemini", "values": [3, 0, 6, 7, 5, 6, 3], "month": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 6, 7, 5, 6, 3], "change": 0, "unused": 48}
+   ]
+  },
+  "activity": {
+   "days": [5, 6, 0, 1, 2, 3, 4],
+   "hours": [
+    [0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 8, 11, 1, 7, 14, 18, 4, 8, 2, 1, 2, 8, 3, 0],
+    [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 0, 0, 0, 0, 18, 13, 50, 16, 32, 22, 79, 56, 36, 4, 4, 22, 34, 5, 0],
+    [0, 0, 0, 0, 0, 0, 0, 0, 0, 22, 46, 21, 20, 38, 77, 34, 68, 44, 13, 2, 28, 42, 16, 0],
+    [0, 0, 0, 0, 0, 0, 0, 0, 0, 26, 55, 72, 8, 46, 91, 114, 28, 52, 16, 6, 11, 49, 20, 0],
+    [0, 0, 0, 0, 0, 0, 0, 0, 0, 7, 42, 55, 18, 12, 70, 88, 62, 14, 12, 5, 25, 13, 15, 0],
+    [0, 0, 0, 0, 0, 0, 0, 0, 0, 16, 12, 44, 14, 28, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+   ],
+   "projects": [
+    {
+     "name": "web-app",
+     "minutes": 890
+    },
+    {
+     "name": "官網",
+     "minutes": 572
+    },
+    {
+     "name": "notes-app",
+     "minutes": 403
+    },
+    {
+     "name": "元件庫",
+     "minutes": 170
+    },
+    {
+     "name": "playground",
+     "minutes": 85
+    }
+   ],
+   "total": 2119
+  }
+ },
+ "sessions": {
+  "sessions": {
+   "claude:1": {
+    "tool": "claude",
+    "project": "web-app",
+    "name": "重構登入流程",
+    "state": "waiting",
+    "since": 1798179360,
+    "turn_started": 1798178700,
+    "terminal": {"kind": "tab", "tty": "/dev/pts/1"}
+   },
+   "codex:1": {
+    "tool": "codex",
+    "project": "官網",
+    "state": "running",
+    "since": 1798178880,
+    "turn_started": 1798178880,
+    "terminal": {"kind": "tab", "tty": "/dev/pts/2"}
+   },
+   "agy:1": {
+    "tool": "agy",
+    "project": "notes-app",
+    "state": "done",
+    "since": 1798179480,
+    "turn_started": 1798178940
+   }
+  }
+ },
+ "linux": {
+  "memory_used": 3328599654,
+  "docker": {
+   "running": 4,
+   "memory": 1288490188
+  },
+  "ports": [
+   {
+    "port": 3000,
+    "name": "node"
+   },
+   {
+    "port": 5432,
+    "name": "postgres"
+   },
+   {
+    "port": 8080,
+    "name": "java"
+   }
+  ]
+ },
+ "accounts": [
+  {
+   "id": "claude",
+   "name": "Claude",
+   "where": "wsl",
+   "folder": ""
+  },
+  {
+   "id": "codex",
+   "name": "Codex",
+   "where": "wsl",
+   "folder": ""
+  },
+  {
+   "id": "agy",
+   "name": "Antigravity",
+   "where": "wsl",
+   "folder": ""
+  },
+  {
+   "id": "claude-2",
+   "name": "Claude work",
+   "where": "wsl",
+   "folder": "~/.claude-work"
+  }
+ ],
+ "launchpad": {
+  "launcher": "/home/me/.local/share/ebbisle/ebbisle/launch.py",
+  "accounts": [
+   {"id": "claude", "name": "Claude", "where": "wsl", "folder": ""},
+   {"id": "codex", "name": "Codex", "where": "wsl", "folder": ""},
+   {"id": "agy", "name": "Antigravity", "where": "wsl", "folder": ""},
+   {"id": "claude-2", "name": "Claude work", "where": "wsl", "folder": "~/.claude-work"}
+  ],
+  "projects": [
+   {"id": "1a", "name": "web-app", "at": 1798179360, "account": "claude", "session": "s1", "said": "重構登入流程", "open": "claude:1"},
+   {"id": "2b", "name": "官網", "at": 1798178880, "account": "codex", "session": "s2", "said": null, "open": "codex:1"},
+   {"id": "3c", "name": "notes-app", "at": 1798172000, "account": "agy", "session": "s3", "said": "匯出格式的比較", "open": null},
+   {"id": "4d", "name": "元件庫（D:）", "at": 1798090000, "account": "claude-2", "session": "s4", "said": "補測試", "open": null}
+  ]
+ }
+}

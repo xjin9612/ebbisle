@@ -1,0 +1,42 @@
+{
+  "language": "zh-TW",
+  "theme": "liquid",
+  "rest": "pill",
+  "pill": "all",
+  "away": {
+    "on": true,
+    "command": "~/bin/my-notify",
+    "minutes": 5
+  },
+  "limits_command": "~/bin/my-limits",
+  "launch": {
+    "terminal": "wezterm-gui.exe start --"
+  },
+  "shortcuts": [
+    {
+      "name": "測試站",
+      "open": "https://example.com"
+    },
+    {
+      "name": "工作資料夾",
+      "open": "D:\\work"
+    },
+    {
+      "name": "跑測試",
+      "run": "npm test",
+      "folder": "~/work/app"
+    }
+  ],
+  "motion": {
+    "speed": 1,
+    "bounce": 3,
+    "press": 4,
+    "stretch": 0.6,
+    "slide": 16,
+    "stagger": 25,
+    "grow": 400,
+    "glide": 120,
+    "shake": 4
+  },
+  "distro": "Ubuntu"
+}
