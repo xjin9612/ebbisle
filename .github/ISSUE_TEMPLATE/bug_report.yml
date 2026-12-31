@@ -1,0 +1,23 @@
+name: Bug report / 問題回報
+description: Something doesn't work / 有東西不對
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect? / 發生什麼事？你預期的是什麼？
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: ebbisle and Windows version / 版本
+      placeholder: ebbisle 1.0.0, Windows 11 24H2
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log / 紀錄
+      description: "Settings → General → Open log, or %LOCALAPPDATA%\\ebbisle\\ebbisle.log. Check it for private paths first. / 「設定」→「一般」→「開啟日誌」，貼上前先看有沒有不想公開的路徑"
+      render: text

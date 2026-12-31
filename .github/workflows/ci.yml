@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  linux:
+    name: linux
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # 工具鏈版本寫在 rust-toolchain.toml，rustup 會自動安裝
+      - name: 格式
+        run: cargo fmt --check
+      - name: clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: 小島的邏輯、版面，以及和收集器的格式
+        run: cargo test --locked
+      - name: ruff
+        run: pipx run --spec ruff==0.17.7 ruff check
+      - name: 收集器
+        working-directory: collector
+        run: python3 -W error::ResourceWarning -m unittest discover -s tests
+      - name: 發版的打包
+        run: python3 -m unittest discover -s tools
+      # 收集器支援的最舊版本；會換掉 python3，所以放最後
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.10'
+      - name: 收集器，Python 3.10
+        working-directory: collector
+        run: python3 -W error::ResourceWarning -m unittest discover -s tests
+
+  windows:
+    name: windows
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      RUSTFLAGS: -C target-feature=+crt-static # 不必另外安裝 VC++ 執行階段
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: 測試，並把每一頁實際畫出來
+        run: |
+          New-Item -ItemType Directory pictures | Out-Null
+          $env:EBBISLE_PICTURES = "$pwd\pictures"
+          cargo test --locked
+      - name: 建置
+        run: cargo build --locked --release
+      - name: 實際執行：要能活著、畫得出來，記憶體與 CPU 不超過上限
+        run: ./tools/smoke.ps1 -Exe target/release/ebbisle.exe -Out pictures
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: windows
+          path: |
+            pictures
+            target/release/ebbisle.exe
+          retention-days: 14
