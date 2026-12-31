@@ -1,0 +1,17 @@
+# 執行產物
+target/
+*.exe
+preview.svg
+__pycache__/
+.ruff_cache/
+
+# 機敏設定
+.env
+.env.*
+
+# 本機工具設定
+.claude/
+CLAUDE.local.md
+.idea/
+.vscode/
+*:Zone.Identifier
