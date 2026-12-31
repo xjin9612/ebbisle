@@ -1,0 +1,139 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>ebbisle</title>
+  <defs>
+      <linearGradient id="tideBody" x1="0.12" y1="0" x2="0.88" y2="1">
+      <stop offset="0%" stop-color="#4EC4CE"/>
+      <stop offset="46%" stop-color="#238496"/>
+      <stop offset="100%" stop-color="#145466"/>
+    </linearGradient>
+    <linearGradient id="tideShallow" x1="0.1" y1="0" x2="0.9" y2="1">
+      <stop offset="0%" stop-color="#98ECF0"/>
+      <stop offset="55%" stop-color="#4FC1CC"/>
+      <stop offset="100%" stop-color="#258699"/>
+    </linearGradient>
+
+      <linearGradient id="rockMain" x1="0.12" y1="0.06" x2="0.88" y2="0.96">
+      <stop offset="0%" stop-color="#7698AD"/>
+      <stop offset="48%" stop-color="#48677D"/>
+      <stop offset="100%" stop-color="#2C4659"/>
+    </linearGradient>
+    <linearGradient id="rockLit" x1="0.1" y1="0" x2="0.9" y2="1">
+      <stop offset="0%" stop-color="#98BACE"/>
+      <stop offset="100%" stop-color="#61849C"/>
+    </linearGradient>
+    <linearGradient id="rockShade" x1="0.16" y1="0" x2="0.94" y2="1">
+      <stop offset="0%" stop-color="#3F5E75"/>
+      <stop offset="100%" stop-color="#2B4659"/>
+    </linearGradient>
+      <linearGradient id="ebbMark" x1="0" y1="0.15" x2="1" y2="0.85">
+      <stop offset="0%" stop-color="#BCD4DE"/>
+      <stop offset="50%" stop-color="#90AFC2"/>
+      <stop offset="100%" stop-color="#6A8B9E"/>
+    </linearGradient>
+
+      <linearGradient id="towerCream" x1="0" y1="0.1" x2="1" y2="0.2">
+      <stop offset="0%" stop-color="#ECE2CE"/>
+      <stop offset="22%" stop-color="#FCF8F1"/>
+      <stop offset="58%" stop-color="#F0E7D8"/>
+      <stop offset="100%" stop-color="#CBBBA0"/>
+    </linearGradient>
+    <linearGradient id="towerBand" x1="0" y1="0.08" x2="1" y2="0.16">
+      <stop offset="0%" stop-color="#D95736"/>
+      <stop offset="26%" stop-color="#F27952"/>
+      <stop offset="68%" stop-color="#DC5230"/>
+      <stop offset="100%" stop-color="#B33A1E"/>
+    </linearGradient>
+
+      <linearGradient id="roofDome" x1="0.16" y1="0.04" x2="0.86" y2="0.94">
+      <stop offset="0%" stop-color="#85B0D1"/>
+      <stop offset="34%" stop-color="#486E8C"/>
+      <stop offset="80%" stop-color="#2C4961"/>
+      <stop offset="100%" stop-color="#1E3648"/>
+    </linearGradient>
+    <linearGradient id="galleryDeck" x1="0" y1="0" x2="1" y2="0.6">
+      <stop offset="0%" stop-color="#5D86A6"/>
+      <stop offset="45%" stop-color="#385870"/>
+      <stop offset="100%" stop-color="#233C4F"/>
+    </linearGradient>
+
+      <linearGradient id="lanternGlass" x1="0.1" y1="0.05" x2="0.9" y2="0.95">
+      <stop offset="0%" stop-color="#FFEE8A"/>
+      <stop offset="48%" stop-color="#FFB429"/>
+      <stop offset="100%" stop-color="#EB681A"/>
+    </linearGradient>
+    <radialGradient id="lanternGlowCore" cx="0.48" cy="0.46" r="0.58">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="42%" stop-color="#FFF7C7"/>
+      <stop offset="76%" stop-color="#FFC64A" stop-opacity="0.74"/>
+      <stop offset="100%" stop-color="#FF961F" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="warmBounce" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFE699" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#FFA22B" stop-opacity="0"/>
+    </linearGradient>
+
+      <clipPath id="islandClip">
+      <path d="M50,416 C46,386 50,352 60,328 C67,311 80,303 100,303 L290,303 C310,303 317,314 323,327 C330,342 344,345 357,338 C370,330 381,323 397,323 C419,323 437,337 448,357 C458,376 462,394 462,416 Z"/>
+    </clipPath>
+    <clipPath id="towerClip">
+      <path d="M139,222 L259,222 L272,306 L126,306 Z"/>
+    </clipPath>
+    <clipPath id="lanternClip">
+      <rect x="131" y="120" width="136" height="84" rx="10"/>
+    </clipPath>
+  </defs>
+  <g transform="translate(0 12)">
+
+  <!-- 海面 -->
+  <path d="M24,423 C16,430 30,438 54,442 C110,454 180,459 256,459 C332,459 402,454 458,442 C482,438 496,430 488,423 C466,408 370,400 256,400 C142,400 46,408 24,423 Z" fill="url(#tideBody)"/>
+  <path d="M40,422 C70,410 150,403 256,403 C362,403 442,410 472,422 C440,434 352,440 256,440 C160,440 72,434 40,422 Z" fill="url(#tideShallow)"/>
+
+  <!-- 島：上面是平台，燈塔站在平台上 -->
+  <path d="M50,416 C46,386 50,352 60,328 C67,311 80,303 100,303 L290,303 C310,303 317,314 323,327 C330,342 344,345 357,338 C370,330 381,323 397,323 C419,323 437,337 448,357 C458,376 462,394 462,416 Z" fill="url(#rockMain)"/>
+  <g clip-path="url(#islandClip)">
+    <path d="M40,392 L56,300 L190,300 L152,340 L112,392 Z" fill="url(#rockLit)"/>
+    <path d="M240,300 L322,300 L336,348 L314,424 L214,424 L236,350 Z" fill="url(#rockShade)"/>
+    <path d="M334,352 C352,334 372,321 396,321 L416,325 C398,341 378,360 360,384 Z" fill="#84A6BC" opacity="0.82"/>
+    <path d="M390,348 C400,336 408,328 416,322 L472,350 L472,424 L356,424 C364,396 376,366 390,348 Z" fill="url(#rockShade)"/>
+    <!-- 退潮露出的水痕 -->
+    <path d="M42,372 C88,362 142,370 196,366 C252,362 302,370 346,378 C384,384 426,378 468,368 L468,430 L42,430 Z" fill="url(#ebbMark)"/>
+    <path d="M44,372 C88,362 142,370 196,366 C252,362 302,370 346,378 C384,384 426,378 466,368" fill="none" stroke="#D1E4EC" stroke-width="4.5" stroke-opacity="0.72"/>
+    <!-- 平台的亮邊，和燈塔的影子 -->
+    <path d="M62,322 C70,308 82,303 100,303 L290,303 C304,303 312,308 318,318" fill="none" stroke="#C4DCE8" stroke-width="9" stroke-opacity="0.75"/>
+    <ellipse cx="212" cy="307" rx="92" ry="11" fill="#1F3546" opacity="0.5"/>
+  </g>
+  <path d="M323,327 C330,342 344,345 357,338 C370,330 381,323 397,323 C419,323 437,337 448,357 C456,372 460,386 461,402" fill="none" stroke="#9DBDD0" stroke-width="3.5" stroke-opacity="0.6" stroke-linecap="round"/>
+
+  <!-- 岸邊的浪花和兩道漣漪 -->
+  <path d="M46,417 C110,427 176,427 240,423 C312,419 380,427 466,415" fill="none" stroke="#E3FAFA" stroke-width="9" stroke-linecap="round" opacity="0.94"/>
+  <path d="M120,443 C176,449 242,450 304,446" fill="none" stroke="#A6EDF0" stroke-width="5.5" stroke-linecap="round" opacity="0.6"/>
+  <path d="M338,444 C360,442 382,440 400,437" fill="none" stroke="#A6EDF0" stroke-width="5.5" stroke-linecap="round" opacity="0.5"/>
+
+  <!-- 燈塔 -->
+  <path d="M139,222 L259,222 L271,302 C240,311 158,311 127,302 Z" fill="url(#towerCream)"/>
+  <g clip-path="url(#towerClip)">
+    <path d="M120,246 C168,255 230,255 278,246 L282,280 C232,289 166,289 116,280 Z" fill="url(#towerBand)"/>
+    <rect x="120" y="220" width="160" height="15" fill="#2A4254" opacity="0.22"/>
+  </g>
+  <path d="M139,222 L259,222 L271,302 C240,311 158,311 127,302 Z" fill="none" stroke="#8C7B66" stroke-width="2.5" stroke-opacity="0.34" stroke-linejoin="round"/>
+
+  <rect x="110" y="200" width="178" height="25" rx="12" fill="url(#galleryDeck)"/>
+  <ellipse cx="199" cy="204" rx="70" ry="6" fill="url(#warmBounce)"/>
+
+  <!-- 燈室 -->
+  <rect x="131" y="120" width="136" height="84" rx="10" fill="url(#lanternGlass)"/>
+  <g clip-path="url(#lanternClip)">
+    <ellipse cx="199" cy="160" rx="66" ry="48" fill="url(#lanternGlowCore)"/>
+    <rect x="165" y="118" width="8" height="88" fill="#294357"/>
+    <rect x="225" y="118" width="8" height="88" fill="#294357"/>
+  </g>
+  <rect x="131" y="120" width="136" height="84" rx="10" fill="none" stroke="#263F52" stroke-width="5"/>
+
+  <!-- 屋頂 -->
+  <circle cx="199" cy="42" r="14" fill="url(#roofDome)"/>
+  <path d="M121,118 C125,70 157,50 199,50 C241,50 273,70 277,118 C277,125 271,128 259,128 L139,128 C127,128 121,125 121,118 Z" fill="url(#roofDome)"/>
+  <path d="M137,106 C143,76 165,60 193,57" fill="none" stroke="#A6CCE6" stroke-width="6" stroke-linecap="round" opacity="0.68"/>
+  <rect x="113" y="112" width="172" height="16" rx="8" fill="#2E4C63"/>
+  <path d="M125,117 L253,117" stroke="#85AEC9" stroke-width="3" stroke-linecap="round" opacity="0.6"/>
+  </g>
+</svg>
