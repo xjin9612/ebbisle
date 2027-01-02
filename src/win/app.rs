@@ -55,6 +55,8 @@ const REST_AFTER: u32 = 100;
 const REBUILD: u32 = 33;
 /// 按了「永遠允許」之後，這段時間內可以取消。
 const HOLD: u32 = 20;
+/// 「取消」出現在剛按的位置，倒數開始後這麼久內按的算是連點。
+const TWICE: u32 = 3;
 /// 送出後，結果顯示這麼久。
 const DONE_FOR: u32 = 9;
 /// 重查或複製的結果在按鈕上顯示這麼久。
@@ -264,6 +266,11 @@ pub fn load_settings() -> (Settings, Option<String>) {
 fn with_language(mut settings: Settings) -> Settings {
     settings.language.get_or_insert_with(|| i18n::nearest(&desktop::language()).into());
     settings
+}
+
+/// 幾次 tick 是幾秒，不滿一秒算一秒。
+fn seconds(ticks: u32) -> u32 {
+    (ticks * window::TICK_MS).div_ceil(1000)
 }
 
 impl App {
@@ -587,6 +594,9 @@ impl App {
     }
 
     pub fn update(&mut self, new: Release) {
+        if self.data.removing {
+            return;
+        }
         self.data.update = Update::Working(new.clone());
         let _ = self.threads.updates.send(Look::Install(new));
         self.show(false);
@@ -674,12 +684,18 @@ impl App {
     }
 
     pub fn install(&mut self) {
+        if self.data.removing {
+            return;
+        }
         self.data.setup = Setup::Working;
         self.errand(Errand::Install);
         self.show(false);
     }
 
     pub fn uninstall(&mut self, purge: bool) {
+        if self.data.removing || self.data.is_changing() {
+            return;
+        }
         self.data.removing = true;
         self.errand(Errand::Uninstall(purge));
         self.show(false);
@@ -923,6 +939,15 @@ impl App {
         self.moved(at);
         let (x, y) = self.place_of(at);
         let Some(scene) = &self.drawn else { return };
+        // 按下就取消：等到放開，按鈕可能已經換了位置，或倒數已經結束
+        if let Some((_, undo @ Action::Undo(_))) = scene.button(x, y)
+            && !self.may_be_double_click()
+        {
+            let undo = undo.clone();
+            self.grip = Grip::Nothing;
+            self.act(undo);
+            return;
+        }
         self.grip = match (scene.button(x, y), scene.cell(x, y)) {
             // 放開時可能已經過了一秒，所以按下時就要擋
             (Some((_, Action::Answer(..) | Action::Pick(..))), _) if self.steady.elapsed() < STEADY => Grip::Nothing,
@@ -937,6 +962,10 @@ impl App {
             self.squeeze(at, true);
         }
         self.follow_hover();
+    }
+
+    fn may_be_double_click(&self) -> bool {
+        self.holding.as_ref().is_some_and(|(_, at)| at.wrapping_sub(self.ticks) > HOLD - TWICE)
     }
 
     /// 按下時縮小，放開時彈回來；中途改變就從現在的大小接著動。
@@ -1065,9 +1094,11 @@ impl App {
                     self.show(false);
                 }
             }
+            Action::Undo(_) if self.may_be_double_click() => {}
             Action::Answer(id, Choice::Always) => {
                 self.data.touch.answers.insert(id.clone(), Stage::Holding(Choice::Always));
                 self.holding = Some((id, self.ticks.wrapping_add(HOLD)));
+                self.data.touch.hold = seconds(HOLD);
                 self.show(false);
             }
             Action::Answer(id, choice) => self.send(id, choice),
@@ -1176,8 +1207,22 @@ impl App {
 
     /// 倒數到了就送出；結果顯示夠久了就收掉。
     fn follow_answers(&mut self) {
-        if self.holding.as_ref().is_some_and(|(_, at)| *at == self.ticks) {
-            self.send_held();
+        // 倒數剛開始就按下的「取消」，一直按著就算數
+        if self.holding.is_some()
+            && !self.may_be_double_click()
+            && let Grip::Button(undo @ Action::Undo(_)) = &self.grip
+        {
+            let undo = undo.clone();
+            self.let_go();
+            self.act(undo);
+        }
+        if let Some((_, at)) = self.holding {
+            let left = seconds(at.wrapping_sub(self.ticks));
+            if at == self.ticks {
+                self.send_held();
+            } else if left != std::mem::replace(&mut self.data.touch.hold, left) {
+                self.show(false);
+            }
         }
         let now = self.ticks;
         for (id, _) in self.leaving.extract_if(.., |(_, at)| *at == now).collect::<Vec<_>>() {
@@ -1308,6 +1353,8 @@ impl App {
                     self.change(if waiting { View::Toast } else { View::Closed });
                 }
             }
+            // 倒數時留著，才看得到「取消」
+            View::Panel(_) if self.holding.is_some() => {}
             View::Panel(_) if self.dwell <= -(CLOSE_AFTER as i32) && self.grip == Grip::Nothing => self.change(View::Closed),
             View::Toast if self.since > self.toast_time() && !self.toast_paused() => self.change(View::Closed),
             _ if self.ticks.is_multiple_of(REDRAW) && self.view != View::Toast => self.show(false),

@@ -103,6 +103,9 @@ impl Theme {
         }
         let text = self.ink_of_text();
         match ink {
+            // 主分頁要比下面的次分頁明顯
+            Ink::Chosen if light => self.ink(Ink::Primary),
+            Ink::OnChosen if light => self.ink(Ink::OnPrimary),
             Ink::Text | Ink::OnChosen | Ink::OnThumb | Ink::Primary => (text, 1.0),
             Ink::Dim => (if light { 0x47595D } else { 0xC2D1D2 }, 1.0),
             Ink::Hot => (if light { 0x8C3509 } else { 0xFFBF90 }, 1.0),
@@ -116,6 +119,8 @@ impl Theme {
             Ink::Removed => (if light { 0x86170E } else { 0xFFABA0 }, 1.0),
             Ink::Chosen | Ink::Skeleton => self.ink(Ink::Track),
             Ink::Button => (text, if light { 0.1 } else { 0.14 }),
+            // 純黑沒有透出來的背景，卡片要再亮一點才分得出邊界
+            Ink::Card if self == Theme::Black => (0xFFFFFF, 0.1),
             Ink::Card => (0xFFFFFF, if light { 0.55 } else { 0.06 }),
             Ink::Hair => (text, 0.1),
             Ink::Edge => (text, if light { 0.38 } else { 0.32 }),
@@ -275,6 +280,8 @@ pub struct Touch {
     pub scrolled: BTreeMap<String, usize>,
     /// 按過答案的詢問。
     pub answers: BTreeMap<String, Stage>,
+    /// 再幾秒送出正在倒數的那個。
+    pub hold: u32,
     /// 選到一半的答案。
     pub picks: BTreeMap<String, Picks>,
     /// 滑鼠所在的那一格。
@@ -425,6 +432,13 @@ pub struct Reading {
     pub usage: bool,
     pub accounts: bool,
     pub projects: bool,
+}
+
+impl Data {
+    /// 正在安裝收集器或更新小島，這時不能移除。
+    pub fn is_changing(&self) -> bool {
+        self.setup == Setup::Working || matches!(self.update, Update::Working(_))
+    }
 }
 
 /// 小島要顯示的全部資料。
@@ -815,19 +829,33 @@ fn missed(title: &str, list: &[(String, String)], behind: usize) -> Scene {
     s
 }
 
-/// 展開後的面板。超過 `max_height` 時，用量頁每家只留最吃緊的一組；還是放不下就用捲的。
+/// 展開後的面板。超過 `max_height` 時，用量頁每家只留最吃緊的一組，工作頁的指令和修改少列幾行；還是放不下就用捲的。
 pub fn panel(page: Page, data: &Data, clock: &Clock, max_height: f32) -> Scene {
-    let mut s = build_panel(page, data, clock, false);
-    if page == Page::Usage && s.h > max_height {
-        s = build_panel(page, data, clock, true);
+    let tighter = match page {
+        Page::Usage => 1,
+        Page::Work => PREVIEW.len() - 1,
+        _ => 0,
+    };
+    let mut s = build_panel(page, data, clock, 0);
+    for tight in 1..=tighter {
+        if s.h <= max_height {
+            break;
+        }
+        s = build_panel(page, data, clock, tight);
     }
     if s.h > max_height { scrolled(s, max_height, data.touch.page) } else { s }
 }
 
-/// 分頁列不動，下面的內容往上移 `by`，超出的部分由畫的人裁掉。
+/// 每個詢問的指令或修改最多列幾行，放不下就用下一個。
+const PREVIEW: [usize; 4] = [12, 9, 6, 4];
+
+/// 分頁列和它下面固定的部分不動，其他的往上移 `by`，超出的部分由畫的人裁掉。
 fn scrolled(mut s: Scene, h: f32, by: f32) -> Scene {
     const EDGE: f32 = 10.0;
-    let view = rect(0.0, FIRST, s.w, h - EDGE - FIRST);
+    /// 剩下的不到這麼高時，固定的部分也一起捲。
+    const LEAST: f32 = 120.0;
+    let top = if h - EDGE - s.fixed >= LEAST { s.fixed.max(FIRST) } else { FIRST };
+    let view = rect(0.0, top, s.w, h - EDGE - top);
     s.overflow = s.h - h;
     let by = by.clamp(0.0, s.overflow);
     let moved = |at: Rect| if at.y < view.y { at } else { Rect { y: at.y - by, ..at } };
@@ -875,7 +903,8 @@ fn scrolled(mut s: Scene, h: f32, by: f32) -> Scene {
     s
 }
 
-fn build_panel(page: Page, data: &Data, clock: &Clock, compact: bool) -> Scene {
+/// `tight` 越大列得越少，見 `panel`。
+fn build_panel(page: Page, data: &Data, clock: &Clock, tight: usize) -> Scene {
     if let Some(topic) = data.touch.help {
         return help::sheet(topic, data);
     }
@@ -893,8 +922,8 @@ fn build_panel(page: Page, data: &Data, clock: &Clock, compact: bool) -> Scene {
         s.buttons.push((at, Action::Open(target)));
     }
     let bottom = match page {
-        Page::Usage => usage_page(&mut s, data, clock, compact),
-        Page::Work => work_page(&mut s, data, clock),
+        Page::Usage => usage_page(&mut s, data, clock, tight > 0),
+        Page::Work => work_page(&mut s, data, clock, PREVIEW[tight]),
         Page::Launch => launch_page(&mut s, data, clock),
         Page::System => system_page(&mut s, &data.system, &data.touch.ports),
         Page::Trend => trend_page(&mut s, &data.usage.trend, data.touch.month),
@@ -918,7 +947,8 @@ fn title_beside(s: &mut Scene, (first, second): (f32, f32), title: impl Into<Str
     TOP + 60.0
 }
 
-fn work_page(s: &mut Scene, data: &Data, clock: &Clock) -> f32 {
+/// `lines`：每個詢問的內容最多列幾行。
+fn work_page(s: &mut Scene, data: &Data, clock: &Clock, lines: usize) -> f32 {
     let sessions = &data.sessions;
     const ASKED: usize = 2;
     let asked = sessions.approvals.listed(clock.now);
@@ -948,7 +978,7 @@ fn work_page(s: &mut Scene, data: &Data, clock: &Clock) -> f32 {
     let mut y = title(s, head, why);
     for one in asked.iter().take(ASKED) {
         let first = s.items.len();
-        let end = approval::card(s, (LEFT, y), *one, data, clock.now, if asked.len() > 1 { 4 } else { 12 });
+        let end = approval::card(s, (LEFT, y), *one, data, clock.now, lines);
         y = backdrop(s, first, y, end);
     }
     if asked.len() > ASKED {
@@ -1101,7 +1131,8 @@ fn trend_page(s: &mut Scene, trend: &Trend, month: bool) -> f32 {
         });
         let unused = one.unused.map(|left| t!("上一期剩 {left}% 沒用", left = format!("{left:.0}")));
         let notes: Vec<_> = [change, unused].into_iter().flatten().collect();
-        let mut line = y + LINE / 2.0 - 11.0 - 10.0 * notes.len() as f32;
+        // 說明有幾行都從同一個高度開始
+        let mut line = y + LINE / 2.0 - 31.0;
         s.text(rect(LEFT, line, NAME - 8.0, 22.0), &one.name, 15.0, true, Ink::Text, Align::Left);
         line += 22.0;
         for note in notes {
@@ -1150,7 +1181,7 @@ fn launch_page(s: &mut Scene, data: &Data, clock: &Clock) -> f32 {
     let why = match (&data.launch_notice, account) {
         _ if reading => t!("第一次會久一點"),
         (Some(notice), _) => notice.clone(),
-        (None, Some(one)) if chosen.is_none() => t!("依額度自動選，現在是 {name}", name = one.name),
+        (None, Some(one)) if chosen.is_none() => t!("新對話自動選帳號，現在是 {name}", name = one.name),
         (None, Some(one)) => t!("新對話會用 {name}", name = one.name),
         (None, None) => t!("沒有能從這裡啟動的帳號"),
     };
@@ -1349,6 +1380,8 @@ fn settings_page(s: &mut Scene, data: &Data) -> f32 {
             y = group(s, y, vec![Row::new(format!("ebbisle {VERSION}"), detail, leave)]);
             let (detail, remove) = if data.removing {
                 (t!("正在移除，WSL 沒開的話會先啟動它"), Control::Busy)
+            } else if data.is_changing() {
+                (t!("正在安裝或更新，好了再移除"), Control::Busy)
             } else {
                 (t!("拿掉加在 AI 工具裡的設定，和 WSL 裡的程式"), open(t!("移除"), Action::Uninstall))
             };
@@ -1424,12 +1457,16 @@ fn settings_page(s: &mut Scene, data: &Data) -> f32 {
                 let other = choices.iter().all(|(_, chosen, _)| !chosen);
                 Row::new(name, if other { at.to_string() } else { String::new() }, Control::Pick(choices.into()))
             };
-            let rows = vec![
+            let daily = t!("{from} 到 {to}", from = now.quiet.from.to_string(), to = now.quiet.to.to_string());
+            let mut rows = vec![
                 Row::new(t!("勿擾"), detail, Control::Switch(data.quiet, Action::Quiet(!data.quiet))),
-                Row::new(t!("每天固定勿擾"), t!("用下面的時間"), switch(now.quiet.daily, &|s, on| s.quiet.daily = on)),
-                hours(t!("幾點開始"), [20, 21, 22, 23, 0], now.quiet.from, |s, at| s.quiet.from = at),
-                hours(t!("幾點結束"), [6, 7, 8, 9, 10], now.quiet.to, |s, at| s.quiet.to = at),
+                Row::new(t!("每天固定勿擾"), daily, switch(now.quiet.daily, &|s, on| s.quiet.daily = on)),
             ];
+            // 沒有打開時，選中的時間看起來會像有作用
+            if now.quiet.daily {
+                rows.push(hours(t!("幾點開始"), [20, 21, 22, 23, 0], now.quiet.from, |s, at| s.quiet.from = at));
+                rows.push(hours(t!("幾點結束"), [6, 7, 8, 9, 10], now.quiet.to, |s, at| s.quiet.to = at));
+            }
             y = group(s, y, rows);
             if now.away.command.is_none() {
                 let edit = Control::Buttons(vec![button(t!("說明"), Action::Help(Some(Topic::Away))), button(t!("開啟設定檔"), Action::EditSettings)]);
@@ -1517,7 +1554,7 @@ fn usage_page(s: &mut Scene, data: &Data, clock: &Clock, compact: bool) -> f32 {
     const MARK: f32 = 16.0;
     // 換字時寬度不變
     let w = button_width(&t!("重查")).max(button_width(&t!("查詢中")).max(button_width(&t!("已更新"))) + MARK);
-    let again = rect(LEFT + WIDE - w, FIRST, w, 28.0);
+    let again = rect(LEFT + WIDE - w, FIRST, w, CONTROL);
     const AGE: f32 = 110.0;
     let usage = &data.usage;
     let reading = usage.providers.is_empty() && (data.reading.usage || data.refreshing);
@@ -1780,6 +1817,7 @@ pub(super) mod tests {
                     (Ink::Hot, on(Ink::HotSoft)),
                     (Ink::Dim, on(Ink::Groove)),
                     (Ink::OnThumb, over(theme.ink(Ink::Thumb), on(Ink::Groove))),
+                    (Ink::Text, on(Ink::Thumb)),
                     (Ink::OnPrimary, on(Ink::Primary)),
                     (Ink::Added, on(Ink::Well)),
                     (Ink::Removed, on(Ink::Well)),
@@ -1833,7 +1871,10 @@ pub(super) mod tests {
         );
         assert!(new.iter().any(|s| s.motion == Motion::OFF) && new.iter().any(|s| s.slow_when_idle && s.refresh_minutes == 5));
         assert!(new.iter().any(|s| s.place.screen == MOUSE) && new.iter().any(|s| s.place.side == Side::Left));
-        assert!(new.iter().any(|s| s.quiet.daily) && new.iter().any(|s| s.quiet.from == Time::at(23)) && new.iter().any(|s| s.quiet.to == Time::at(7)));
+        assert!(new.iter().any(|s| s.quiet.daily));
+        data.settings.quiet.daily = true;
+        let hours = offered(&data);
+        assert!(hours.iter().any(|s| s.quiet.from == Time::at(23)) && hours.iter().any(|s| s.quiet.to == Time::at(7)));
         assert!(new.iter().all(|s| !s.away.on), "沒有指令就不能打開");
         data.settings.away.command = Some("x".into());
         assert!(offered(&data).iter().any(|s| s.away.on && s.away.command.as_deref() == Some("x")));
@@ -1855,6 +1896,9 @@ pub(super) mod tests {
             let page = panel(Page::Settings, &data, &CLOCK, f32::MAX);
             for action in actions(&page) {
                 let Action::Set(new) = action else { continue };
+                if new.quiet.daily != data.settings.quiet.daily {
+                    continue; // 打開後下面多出時間，按的那個開關本身不動
+                }
                 let after = Data { settings: (**new).clone(), ..data.clone() };
                 assert_eq!(layout(&panel(Page::Settings, &after, &CLOCK, f32::MAX)), layout(&page), "{section:?}：{new:?}");
             }
@@ -2001,8 +2045,14 @@ pub(super) mod tests {
 
     #[test]
     fn removing_cannot_be_started_twice() {
-        let has = |removing| actions(&panel(Page::Settings, &Data { removing, ..Default::default() }, &CLOCK, f32::MAX)).contains(&&Action::Uninstall);
-        assert_eq!([has(false), has(true)], [true, false]);
+        let has = |removing, setup| {
+            let data = Data { removing, setup, ..Default::default() };
+            let update = Update::Working(crate::update::Release { version: "9.0.0".into(), sha256: String::new() });
+            let busy = Data { update, ..data.clone() };
+            assert!(!actions(&panel(Page::Settings, &busy, &CLOCK, f32::MAX)).contains(&&Action::Uninstall));
+            actions(&panel(Page::Settings, &data, &CLOCK, f32::MAX)).contains(&&Action::Uninstall)
+        };
+        assert_eq!([has(false, Setup::Ready), has(true, Setup::Ready), has(false, Setup::Working)], [true, false, false]);
     }
 
     #[test]
@@ -2103,6 +2153,74 @@ pub(super) mod tests {
             inside(&end);
             assert!(actions(&end).contains(&&last) && actions(&end).contains(&&Action::Open(Page::Usage)), "捲到底看得到最後一個按鈕，分頁列還在");
         }
+    }
+
+    #[test]
+    fn what_is_above_the_cards_stays_while_scrolling() {
+        use crate::checkup::{Check, Checkup};
+        let settings = Data::default();
+        let mut checkup =
+            Data { checkup: Checkup { running: false, checks: (0..9).map(|n| Check::bad(format!("{n}"), "x", true)).collect() }, ..Default::default() };
+        checkup.touch.check = true;
+        for (mut data, kept) in [(settings, Action::Section(Section::Look)), (checkup, Action::Install)] {
+            let place = |data: &Data, height| {
+                let s = panel(Page::Settings, data, &CLOCK, height);
+                inside(&s);
+                s.buttons.iter().find(|(_, a)| *a == kept).map(|(at, _)| *at)
+            };
+            let usual = place(&data, f32::MAX);
+            data.touch.page = 9999.0;
+            assert!(usual.is_some() && place(&data, 420.0) == usual, "{kept:?}");
+            assert_eq!(place(&data, 190.0), None, "剩太少時一起捲，不然看不到內容");
+        }
+    }
+
+    #[test]
+    fn only_the_tabs_stay_while_usage_scrolls() {
+        let mut data = Data { usage: sample(), ..Default::default() };
+        let top = panel(Page::Usage, &data, &CLOCK, 300.0);
+        data.touch.page = 72.0;
+        let down = panel(Page::Usage, &data, &CLOCK, 300.0);
+        let refresh = |s: &Scene| s.buttons.iter().any(|(_, action)| *action == Action::Refresh);
+        assert!(top.overflow > 0.0 && refresh(&top) && !refresh(&down), "「重查」不能留在原位蓋住別的");
+    }
+
+    #[test]
+    fn several_requests_show_as_much_as_fits() {
+        let text: String = (0..9).map(|n| format!("<{n}>\n")).collect();
+        let mut data = Data { sessions: crate::sessions::tests::asking(NOW, &text), ..Default::default() };
+        let other = data.sessions.approvals.requests["r1"].clone();
+        data.sessions.approvals.requests.insert("r2".into(), other);
+        let hidden = |height| {
+            let s = panel(Page::Work, &data, &CLOCK, height);
+            s.scrolls.iter().filter(|(_, name, _)| name == "r1" || name == "r2").count()
+        };
+        let all = panel(Page::Work, &data, &CLOCK, f32::MAX).h;
+        assert_eq!((hidden(f32::MAX), hidden(all - 1.0)), (0, 2), "放得下就全部寫出來，不必捲");
+        assert!(panel(Page::Work, &data, &CLOCK, all - 1.0).overflow == 0.0, "少列幾行就不必捲整頁");
+    }
+
+    #[test]
+    fn quiet_hours_show_only_while_they_count() {
+        let says = |daily| {
+            let mut data = Data { touch: Touch { section: Section::Alerts, ..Default::default() }, ..Default::default() };
+            data.settings.quiet.daily = daily;
+            let s = panel(Page::Settings, &data, &CLOCK, f32::MAX);
+            (texts(&s).contains(&"幾點開始"), texts(&s).contains(&"22:00 到 08:00"))
+        };
+        assert_eq!([says(false), says(true)], [(false, true), (true, true)]);
+    }
+
+    #[test]
+    fn names_in_the_trend_line_up() {
+        let mut usage = sample();
+        for (n, row) in usage.trend.rows.iter_mut().enumerate() {
+            (row.change, row.unused) = (Some(5.0), (n % 2 == 0).then_some(12.0));
+        }
+        let (s, rows) = (panel(Page::Trend, &Data { usage: usage.clone(), ..Default::default() }, &CLOCK, f32::MAX), &usage.trend.rows);
+        let tops: Vec<_> =
+            rows.iter().filter_map(|row| s.items.iter().find(|i| matches!(i, Item::Text { text, .. } if *text == row.name))).map(|i| i.at().y).collect();
+        assert!(tops.len() > 1 && tops.windows(2).all(|two| two[1] - two[0] == tops[1] - tops[0]), "{tops:?}");
     }
 
     #[test]

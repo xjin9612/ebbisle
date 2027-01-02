@@ -100,7 +100,7 @@ impl Session {
 
     fn why(&self) -> String {
         match self.failure.as_deref().unwrap_or_default() {
-            "rate_limit" => t!("額度用完，或請求太多"),
+            "rate_limit" => t!("額度用完或請求太多"),
             "authentication_failed" | "oauth_org_not_allowed" | "cloud_credential_error" => t!("登入失效"),
             "account_on_hold" | "billing_error" => t!("帳單有問題"),
             "server_error" => t!("伺服器出錯"),
@@ -274,12 +274,12 @@ pub mod tests {
         let alerts = s.alerts(&Sessions::default(), Alerts { done: false, ..Default::default() }, now);
         assert_eq!(
             alerts.iter().map(|a| (a.title.as_str(), a.body.as_str())).collect::<Vec<_>>(),
-            [("Claude Code 出錯停下來了", "用量收集器，額度用完，或請求太多")]
+            [("Claude Code 出錯停下來了", "用量收集器，額度用完或請求太多")]
         );
         assert!(s.still_true(&alerts[0]) && !s.needs_you(now), "沒有問題可以回答");
         assert!(s.alerts(&Sessions::default(), Alerts { waiting: false, done: false, low: 20 }, now).is_empty());
         let shown: Vec<_> = s.shown(now).iter().map(|s| s.detail(now)).collect();
-        assert_eq!(shown[..2], ["Claude Code，額度用完，或請求太多", "Codex，跑了 12 分鐘"]);
+        assert_eq!(shown[..2], ["Claude Code，額度用完或請求太多", "Codex，跑了 12 分鐘"]);
         assert_eq!(s.shown(now + KEEP_DONE).len(), 1, "過一小時就不列");
         s.sessions.get_mut("claude:1").unwrap().failure = Some("something_new".into());
         assert_eq!(s.shown(now)[0].detail(now), "Claude Code，原因要到終端機看");

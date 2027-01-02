@@ -26,9 +26,13 @@ fn summary(data: &Data) -> Row {
     if let Setup::Failed(why) = &data.setup {
         return Row { wrong: true, ..Row::item(t!("沒有裝好"), why, buttons) };
     }
+    let by_hand = data.checkup.checks.iter().filter(|one| one.state == State::Bad && !one.fix).count();
     match (bad, unsure) {
         (0, 0) => Row::item(t!("都正常"), "", buttons),
         (0, n) => Row::item(t!("沒有要處理的"), t!("{n} 項還看不出來", n = n), buttons),
+        (n, _) if data.checkup.can_fix() && by_hand > 0 => {
+            Row::item(t!("{n} 項要處理", n = n), t!("「修好」會處理 {n} 項，其他的照下面寫的做", n = n - by_hand), buttons)
+        }
         (n, _) if data.checkup.can_fix() => Row::item(t!("{n} 項要處理", n = n), t!("按「修好」會重新安裝並補回設定"), buttons),
         (n, _) => Row::item(t!("{n} 項要處理", n = n), t!("照下面寫的處理"), buttons),
     }
@@ -37,6 +41,7 @@ fn summary(data: &Data) -> Row {
 fn row(s: &mut Scene, y: f32, one: &Check) -> f32 {
     let (said, ink) = match one.state {
         State::Good => (t!("正常"), Ink::Dim),
+        State::Bad if one.fix => (t!("可以修好"), Ink::Hot),
         State::Bad => (t!("要處理"), Ink::Hot),
         State::Unsure => (t!("看不出來"), Ink::Dim),
         State::Absent => (t!("沒有安裝"), Ink::Dim),
@@ -98,6 +103,9 @@ mod tests {
         };
         assert!(!offers(&seen(vec![good.clone()], false)) && !offers(&seen(vec![good.clone(), bad(false)], false)));
         assert!(offers(&seen(vec![good.clone(), bad(true)], false)));
+        let s = sheet(&seen(vec![bad(true), bad(false), good.clone()], false));
+        let says = |wanted: &str| s.items.iter().any(|item| matches!(item, Item::Text { text, .. } if text.contains(wanted)));
+        assert!(says("會處理 1 項") && says("可以修好") && says("要處理"), "分得出哪些要自己來");
         // 正在檢查或安裝時不能再按
         assert!(!offers(&seen(vec![bad(true)], true)) && !offers(&seen(Vec::new(), true)));
         assert!(!offers(&Data { setup: Setup::Working, ..seen(vec![bad(true)], false) }));
