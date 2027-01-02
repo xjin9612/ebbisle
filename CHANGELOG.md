@@ -46,4 +46,4 @@ First release.
 - Uninstall button: takes out the hooks, the part in WSL and starting with Windows, and asks whether to delete your settings and history too. If the part in WSL is deleted by hand, your agents keep working
 - Tells you when there is a new version and updates after you click. If the new version does not start, the old one comes back
 - Check button: shows whether WSL, the collector, and the usage and alerts of each account work, and what to do about what does not
-- Open log puts the latest records of the island and the collector in one file, without conversations or what other programs said
+- Open log puts the latest records of the island and the collector in one file, without conversations

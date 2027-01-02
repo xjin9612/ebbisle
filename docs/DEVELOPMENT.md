@@ -25,6 +25,8 @@ CI 會用 Python 3.10 再跑一次收集器的測試。
 
 `cargo run --example preview > preview.svg` 把各種樣子畫成一張圖，不需要 Windows；`cargo run --example preview -- en` 畫英文版。
 
+README 的動畫用 `uv run tools/demo.py` 重拍，中文和英文一起。它用 `examples/` 的示範資料和同一份版面，改了畫面後執行一次就好；需要 [uv](https://docs.astral.sh/uv/)、ffmpeg 和 Windows 的字型。
+
 ## 架構
 
 小島是 Rust 寫的原生程式，不用 WebView。
@@ -51,7 +53,7 @@ CI 會用 Python 3.10 再跑一次收集器的測試。
 | `src/motion.rs` | 互動的動態：參數、曲線、動到一半的樣子，見[互動動態](motion.md) |
 | `src/win/` | 視窗、繪圖、系統匣、系統讀數、呼叫 WSL |
 | `collector/ebbisle/extra.py` | 執行使用者的指令，查官方工具沒有提供的額度 |
-| `tools/` | 發版、翻譯檔、Windows 實機檢查、畫內建寵物 |
+| `tools/` | 發版、翻譯檔、Windows 實機檢查、畫內建寵物、拍 README 的動畫 |
 | `collector/` | 在 WSL 執行的用量收集器；新增一家只改這裡 |
 
 小島和收集器分在 Windows 與 WSL 兩端：

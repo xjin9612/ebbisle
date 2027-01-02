@@ -14,129 +14,99 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT"></a>
 </p>
 
-ebbisle rests as a thin line at the top of the screen and opens when you point at it. It has seven pages:
+ebbisle rests as a thin line at the top of the screen and opens when you point at it.
 
 - **Usage**: what is left of your Claude, Codex and Antigravity limits, when they reset or run out, and which one to use now
-- **Work**: which agents are waiting for you, running or just done. Click one to go to its terminal tab, or answer Claude Code's permission prompts and questions right there
+- **Work**: which agents are waiting for you, running, stopped with an error or just done. Click one to go to its terminal tab, or [answer](#approving-on-the-island) Claude Code's permission prompts and questions right there
 - **Launch**: pick up the last session of a recent project, start a new one, or run your own shortcuts
-- **Trend**: how much of the weekly limits you used each day, compared with the week before, and what went unused
-- **Hours**: when your agents worked, and on which projects
-- **System**: CPU, memory, GPU, WSL, Docker and the ports in use
-- **Settings**: general, appearance, alerts and accounts
+- **Trend, Hours, System**: what you used each day, when your agents worked, and CPU, memory, GPU, WSL, Docker and ports
 
-A pet below the island acts out what your agents are doing. Turn it off, or import your own or a Codex pet: see [pets](docs/pets.md) (Traditional Chinese).
+The pet below the island acts out what your agents are doing. Turn it off, or import your own or a Codex [pet](docs/pets.md) (Traditional Chinese).
 
-![The pages](docs/screenshots/pages.png)
+<p align="center"><img src="docs/screenshots/en/demo.gif" width="620" alt="The island shows a permission prompt from Claude Code. After Allow once it opens and goes through the usage, work, launch and trend pages"></p>
 
 ## Install
 
 You need Windows 11 and WSL with Python 3.10 or later. Windows 10 works too, but without the blur behind the glass.
 
 1. Download the zip from the [latest release](https://github.com/xjin9612/ebbisle/releases/latest), unpack it and run `ebbisle.exe`. It isn't signed, so SmartScreen shows a warning.
-2. Point at the island at the top of the screen and click Install. Once you agree to the changes it lists, it puts the collector in `~/.local/share/ebbisle` in WSL, and adds its hooks to the tools you have, and a status line to Claude Code. For a tool you install later, use it once, then click Check and Fix on the settings page.
+2. Point at the island at the top of the screen and click Install. Once you agree to the changes it lists, it puts the collector into WSL, adds its hooks to the tools you have, and a status line to Claude Code.
 3. If you use Codex, open it, run `/hooks` once and trust the new hooks.
-4. To start it with Windows, turn on Start with Windows on the settings page. If you move the folder later, open the island once and the setting follows.
 
-The interface is in Traditional Chinese or English, depending on Windows. Change it on the settings page.
-
-Instead of the button, you can open PowerShell in the unpacked folder and run:
-
-```powershell
-wsl sh -c "python3 collector/ebbisle/install.py ~/.local/share/ebbisle collector && cd ~/.local/share/ebbisle && python3 -m ebbisle"
-```
+For a tool you install later, use it once, then click Check and Fix on the settings page. Starting with Windows and the language are on that page too. To install with a command instead, see the [collector's guide](collector/README.md#手動安裝) (Traditional Chinese).
 
 ### Update
 
-The island asks GitHub once a day and tells you when there is a new version. Nothing is installed until you click Update on the usage page. It then downloads the new version, compares it with the fingerprint GitHub published, and starts it. Only when that works does it replace your `ebbisle.exe` and update the part in WSL; otherwise the one you had comes back.
+The island tells you when there is a new version. Click Update on the usage page to download and verify it. If the new version doesn't start, the one you had comes back. Your settings, accounts and pets stay.
 
-- To do it yourself: quit the island, unpack the new zip, run the new `ebbisle.exe`, and click Update when the usage page says the part in WSL is older.
-- When an update changes the hooks, run `/hooks` in Codex once to trust them again. Until you do, Codex does not run them. The usage page tells you when.
-- Your settings, accounts and imported pets stay. If you added or changed files in the collector's folder and an update has to overwrite one, yours is moved to `replaced-1` (or the next free number) there, and the island tells you.
+When an update changes the hooks, run `/hooks` in Codex again; the usage page tells you when. Until you trust them, Codex does not run them.
 
 ### Remove
 
-Click Uninstall at the bottom of the settings page. It takes out what was added to your tools' settings files, the program in WSL, and starting with Windows, and asks whether to delete your settings, accounts and history too. Then delete `ebbisle.exe`.
+At the bottom of General on the settings page, click Remove next to Uninstall ebbisle, and choose whether to delete your settings, accounts, history, and imported pets and treat images too. It takes out what was added to your tools' settings files, the program in WSL, and starting with Windows. Then delete `ebbisle.exe`.
 
-If the island does not open, run this in WSL, then delete `%LOCALAPPDATA%\ebbisle` and `ebbisle.exe`:
+If the island does not open, run this in WSL, and once it succeeds delete `%LOCALAPPDATA%\ebbisle` and `ebbisle.exe`. To keep your settings and history, leave out `--purge` and keep that folder.
 
 ```bash
 cd ~/.local/share/ebbisle && python3 -m ebbisle uninstall --purge
 ```
 
-- Leave out `--purge` to keep your settings, accounts and history, which are in `~/.local/state/ebbisle`.
-- If one of the settings files cannot be changed, nothing is deleted. Fix it and try again.
-- Your tools' settings files were backed up as `*.ebbisle.bak` before ebbisle first changed them. The backups stay.
+If a settings file cannot be changed, the program and the history are not deleted. Fix it and try again. If ebbisle started with Windows, run `reg delete HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v ebbisle /f` in PowerShell. The backups made before the first change, `*.ebbisle.bak`, stay.
 
 ## Several accounts, and tools on Windows
 
-By default ebbisle watches one account of each tool in WSL. To add a second Claude account, or a tool installed on Windows, use Accounts on the settings page, or see the [collector's guide](collector/README.md#帳號與工具位置) (Traditional Chinese). The collector itself always runs in WSL.
-
-- Each account needs its own settings folder, and you have to log in there once.
-- The hooks of a tool on Windows start WSL if it isn't running.
+By default ebbisle watches one account of each tool in WSL. To add another account, or a tool installed on Windows, use Accounts on the settings page, or see the [collector's guide](collector/README.md#帳號與工具位置) (Traditional Chinese). Each account needs its own settings folder, and you have to log in there once. The collector always runs in WSL, so the hooks of a tool on Windows start it.
 
 ## Using the island
 
-- **Open it**: point at the line. When an agent has just started waiting for you, it opens on the Work page.
+- **The line** is as long as what is left of your tightest limit, and turns orange when it is running out.
 - **Go to a terminal**: click a job with “›” on the Work page, or Switch to it on an alert.
-- **Answer a prompt**: see [Approving on the island](#approving-on-the-island).
-- **Hide or quit**: click the tray icon. Running the program again brings a hidden island back. While it is hidden, no alerts pop up; bringing it back lists the work you still have to look at. Away notifications are still sent.
-- **Do not disturb**: turn it on from the tray icon, or set daily hours under Alerts on the settings page. No alerts pop up, not even permission prompts, and no away notifications are sent. What you missed is listed once at the end.
-- **Change its place or look**: under Appearance on the settings page.
+- **Alerts** come when an agent is waiting for you or stopped with an error, when a job that ran for at least a minute is done, at 20% and 5% left, and when a limit that was running out has reset. You also hear when a weekly limit with much left is about to reset.
+- **Hide**: click the tray icon and choose Hide island. Click the icon or run the program again to bring it back. No alerts pop up while it is hidden. It also hides while the window you are using is full-screen on the same monitor, and comes back when you switch to another one.
+- **Do not disturb**: turn it on from the tray icon, or set daily hours on the settings page. Permission prompts don't pop up either, and what you missed is listed once at the end.
+- **Usage** is checked every 5 minutes, or about every 30 while no agent is working. These checks don't start WSL. While it is off you see the last numbers and their age; Refresh starts it.
 
-The island hides while the window you are using is in full screen on the same monitor, and shows the alerts afterwards. The [user guide](docs/usage.md) (Traditional Chinese) has the rest.
-
-## How it behaves
-
-- The line is as long as what is left of your tightest limit. It turns orange at 20% or less, or at 50% or less when you will run out before the reset.
-- Usage is checked every 5 minutes, or about every 30 while no agent is working. These checks don't start WSL. If it isn't running, you see the last numbers with their age; Refresh starts it.
-- You get an alert at 20% left (you can change this) and at 5%, when a limit that was at 20% or less has reset, and when a weekly limit resets within 24 hours with 30% or more unused.
-- You get one right away when an agent is waiting for you or stopped with an error, and when a job that ran for at least a minute is done.
+The [user guide](docs/usage.md) (Traditional Chinese) has the rest, and how the numbers are worked out.
 
 ## Approving on the island
 
-When Claude Code in WSL asks for permission, the island shows the full command or edit. The terminal asks too, and the first answer wins.
+When Claude Code in WSL asks for permission, the island shows the command or edit, and you can't allow one too long to show in full. The terminal asks too, and the first answer wins. You can turn this off on the settings page.
 
 - **Allow once** and **Deny** are for this time only.
-- **Always allow** adds the rules Claude Code itself suggests. The island shows them and where they apply; most are saved in `.claude/settings.local.json` in the project, and deleting them there takes them back. When they last only for this session, the button is **Allow this session**. You have 3 seconds to cancel either.
-- Above 20,000 characters the island cannot show everything, so you can only deny it or allow it in the terminal.
+- **Always allow** adds the rules Claude Code itself suggests. The island shows them and where they are saved, mostly `.claude/settings.local.json` in the project; delete them there to take them back. When they last only for this session, the button is **Allow this session**. You have 3 seconds to cancel either.
 - **Multiple-choice questions**: pick an answer to each and click Send. To type your own, choose Other in the terminal.
 
-You can turn this off on the settings page.
+Codex in WSL works too, without Always allow. It is off by default: Codex asks in the terminal only after the island is done, up to 20 seconds late if you don't answer.
 
-Codex in WSL works too, without Always allow. It only asks in the terminal once the island is done, so this is off until you turn it on. If you don't answer on the island, the terminal asks up to 20 seconds late; Switch to it makes it ask at once. It doesn't wait while the island is closed or hidden, in do not disturb or full screen, or while the PC is locked.
-
-For the details, see the [user guide](docs/usage.md#在小島上核准) (Traditional Chinese).
+For the details, such as when the tools don't wait for the island, see the [user guide](docs/usage.md#在小島上核准) (Traditional Chinese).
 
 ## Settings
 
-Change the common ones on the settings page, and the others in `%LOCALAPPDATA%\ebbisle\settings.json`. Guide on that page explains them all, with examples you can copy; there is also a [full list](docs/settings.md) (Traditional Chinese). If the file has a mistake, the island tells you the line and keeps the last correct settings. Until you fix it, changes on the settings page aren't saved to the file.
+Change the common ones on the settings page, and the others in `%LOCALAPPDATA%\ebbisle\settings.json`. Guide on the settings page explains each one with examples to copy; there is also a [full list](docs/settings.md) (Traditional Chinese). If the file has a mistake, the island tells you the line and keeps the last correct settings. Until you fix it, changes on the settings page aren't saved to the file.
 
-These go in the file, and run commands of yours:
+These go in the file, and run commands of yours. The links are in Traditional Chinese:
 
-- `away`: when you leave the PC, hands alerts to your command in WSL on standard input, for example to send them to Telegram. Set `"on": true` and `command`. Nothing is sent while WSL isn't running.
-- `limits_command`: looks up limits the official tools don't report, such as Claude's weekly limit for Fable alone. See [the format](docs/settings.md#額外的額度) (Traditional Chinese).
-- `shortcuts` and `launch.terminal`: your own buttons, and opening tabs in another terminal.
+- `away`: when you leave the PC, hands alerts to your command in WSL, for example to [send them to Telegram](docs/settings.md#離開時的通知).
+- `limits_command`: looks up [limits](docs/settings.md#額外的額度) the official tools don't report, such as Claude's weekly limit for one model.
+- `shortcuts` and `launch.terminal`: [your own buttons](docs/settings.md#開工), and opening tabs in another terminal.
 
-The settings page can also export, import and reset. An export leaves out your accounts but has your commands, so check it before you share it. An import lists any commands first and lets you decide. Before an import or a reset, your settings are kept in `settings.before.json`; import it to get them back. If the file had a mistake, fix that in the copy first. Pictures are not backed up: an imported pet replaces the one with the same id, and an imported treat image replaces yours.
-
-Speed and bounce of the animations can be tuned too: see [motion](docs/motion.md) (Traditional Chinese).
+The settings page can also [export, import and reset](docs/settings.md#匯出匯入恢復預設). An export has your commands in it, so check it before you share it.
 
 ## If something goes wrong
 
-When numbers or alerts don't show up, click Check under General on the settings page. It looks at WSL (starting it if it is off), the collector and every account, and says what to do about each problem. It also refreshes your usage, but changes no settings. Only after you click Fix and agree does it reinstall the collector and put missing settings back.
+Click Check under General on the settings page. It looks at WSL, the collector and every account, says what to do about each problem, and Fix takes care of what it can.
 
-To report a problem, click Open log in the same place and attach that file. It has no conversations and no tokens, but check it first for paths or names you don't want to share. The records are mostly in Traditional Chinese. If the island doesn't open, look at `%LOCALAPPDATA%\ebbisle\ebbisle.log`.
+To report a problem, click Open log and attach that file. It does not record conversations or tokens on purpose, but has paths, names and error messages of other programs, so read it before you share it. The records are mostly in Traditional Chinese. If the island doesn't open, look at `%LOCALAPPDATA%\ebbisle\ebbisle.log`.
 
 ## Privacy and security
 
 ebbisle has no telemetry and never reads your login tokens.
 
-- The island connects only to GitHub: once a day it asks for the latest version number (again after 6 hours if that fails), and it downloads an update when you click Update. It sends nothing about you, though GitHub sees your IP address. Turn off Tell me about new versions on the settings page to stop the automatic check.
-- The numbers come from the official tools (`codex app-server`, `agy usage`) and from files on your computer. The collector also reads the tools' session records, but keeps only limits, project folders, and the ids and names of sessions, not the conversations.
-- The hooks save only the tool, the account, the full path of the project folder, the id and name of the session, the state, the kind of error, the time and the terminal tab, not what you write. Session names are the ones you gave or the tools made up, and can hint at the topic.
-- While Claude Code or Codex waits for your answer, the command, edit or question is kept on your computer. It is deleted once the hook is done, which can be after the command has finished if you answered in the terminal. If WSL is shut down before that, it is deleted the next time the island reads from WSL.
-- What `limits_command` reads and where it connects is up to your command.
-- Everything ebbisle saves stays on your computer, unless you set `away.command`: it gets the text of the alerts, which can name accounts, projects and sessions.
+- The island connects only to GitHub: once a day to look for a new version, and when you click Update. It sends nothing about you, though GitHub sees your IP address. You can turn the check off on the settings page.
+- The numbers come from the official tools and from files on your computer. The collector reads the tools' session records, but keeps only limits, project folders, and the ids and names of sessions.
+- The hooks save only the tool, the account, the full path of the project folder, the id and name of the session, the state, the kind of error, the time and the terminal tab. Session names can hint at what you are doing.
+- A command, edit or question waiting for your answer is kept on your computer and deleted once the hook is done.
+- Everything stays on your computer, unless you set `away.command`: the alerts it gets can name accounts, projects and sessions. Where `limits_command` connects is up to your command too.
 
 ## Known limitations
 

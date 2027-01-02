@@ -37,7 +37,7 @@ class PackTest(unittest.TestCase):
             with self.subTest(file=name, link=link):
                 if found := ours.match(link):
                     self.assertTrue((release.ROOT / found[2]).is_file())
-                    self.assertEqual(found[1] == "raw", found[2].endswith((".png", ".svg")))
+                    self.assertEqual(found[1] == "raw", found[2].endswith((".gif", ".png", ".svg")))
                     kinds.add(found[1])
                 elif not re.match(r"https?:|#", link):
                     self.assertIn(posixpath.normpath(posixpath.join(posixpath.dirname(name), link.partition("#")[0])), self.files)

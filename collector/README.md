@@ -4,7 +4,7 @@
 
 ## 使用
 
-用小島的「安裝」，或照[說明](../README.zh-TW.md#安裝)手動安裝，然後：
+用小島的「安裝」，或照下面[手動安裝](#手動安裝)，然後：
 
 ```bash
 cd ~/.local/share/ebbisle
@@ -15,6 +15,14 @@ python3 -m ebbisle
 - `--only codex`：只查一家，可重複
 
 結果和歷史紀錄放在 `~/.local/state/ebbisle/`。
+
+### 手動安裝
+
+在解壓縮的資料夾開 PowerShell，執行：
+
+```powershell
+wsl sh -c "python3 collector/ebbisle/install.py ~/.local/share/ebbisle collector && cd ~/.local/share/ebbisle && python3 -m ebbisle"
+```
 
 ## 設定
 
