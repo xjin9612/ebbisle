@@ -72,7 +72,9 @@ flowchart LR
 - 收集器寫不進小島的資料夾時，下次被呼叫再比對補送。
 - 小島要收集器做事時，把 JSON 從標準輸入交給 `ebbisle ask`，內容不經過引號規則。
 
-建置時 `build.rs` 把 `collector/ebbisle` 放進執行檔。按「安裝」或「更新」時，小島把這些檔案包成 zip，連同 `collector/ebbisle/install.py` 從標準輸入交給 WSL 的 `python3`。收集器回報的版本比小島舊，才會出現「更新」；兩邊的版本寫在 `Cargo.toml` 和 `collector/ebbisle/__init__.py`，測試會檢查一致。
+建置時 `build.rs` 把 `collector/ebbisle` 放進執行檔。按「安裝」或「更新」時，小島把這些檔案包成 zip，連同 `collector/ebbisle/install.py` 從標準輸入交給 WSL 的 `python3`。收集器回報的版本比小島舊，或版本相同但不是同一次建置（`build.rs` 算的 `EBBISLE_BUILD`）時，才會出現「更新」；手動安裝的不比對建置。兩邊的版本寫在 `Cargo.toml` 和 `collector/ebbisle/__init__.py`，測試會檢查一致。
+
+按「移除」時也是同一個安裝程式，加上 `--remove`：在暫存資料夾執行小島帶的那一份，裝好的不齊或比較舊也能清乾淨。先拿掉每個帳號的 hook，都成功才刪檔案。
 
 從「開工」頁啟動時，小島開新分頁執行 `collector/ebbisle/launch.py`，參數只有專案的代號、帳號和對話的 id，由它切到資料夾並啟動 AI。
 

@@ -1,6 +1,10 @@
 //! 把圖示、版本、manifest 和收集器放進執行檔。
 
-use std::{env, fs, path::Path};
+use std::{
+    env, fs,
+    hash::{DefaultHasher, Hash, Hasher},
+    path::Path,
+};
 
 fn main() {
     println!("cargo:rerun-if-changed=res");
@@ -49,6 +53,12 @@ fn embed_collector() {
     let mut found = Vec::new();
     list(Path::new("collector/ebbisle"), &mut found);
     found.sort();
+    // 收集器和小島是不是同一次建置的；版本號一樣，內容也可能不同，例如測試版
+    let mut build = DefaultHasher::new();
+    for name in &found {
+        (name, fs::read(Path::new("collector").join(name)).unwrap()).hash(&mut build);
+    }
+    println!("cargo:rustc-env=EBBISLE_BUILD={:016x}", build.finish());
     let rows: String = found.iter().map(|name| format!("(\"{name}\", include_bytes!(\"{root}/collector/{name}\")),\n")).collect();
     let file = Path::new(&env::var("OUT_DIR").unwrap()).join("collector.rs");
     fs::write(file, format!("&[\n{rows}]")).unwrap();

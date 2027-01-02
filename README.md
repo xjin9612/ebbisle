@@ -55,11 +55,17 @@ The island asks GitHub once a day and tells you when there is a new version. Not
 
 ### Remove
 
-The tools' settings files are backed up as `*.ebbisle.bak` before ebbisle first changes them, and what was in them is kept. To take out the hooks and the status line, run this in WSL:
+Click Uninstall at the bottom of the settings page. It takes out what was added to your tools' settings files, the program in WSL, and starting with Windows, and asks whether to delete your settings, accounts and history too. Then delete `ebbisle.exe`.
+
+If the island does not open, run this in WSL, then delete `%LOCALAPPDATA%\ebbisle` and `ebbisle.exe`:
 
 ```bash
-cd ~/.local/share/ebbisle && python3 -m ebbisle setup --remove
+cd ~/.local/share/ebbisle && python3 -m ebbisle uninstall --purge
 ```
+
+- Leave out `--purge` to keep your settings, accounts and history, which are in `~/.local/state/ebbisle`.
+- If one of the settings files cannot be changed, nothing is deleted. Fix it and try again.
+- Your tools' settings files were backed up as `*.ebbisle.bak` before ebbisle first changed them. The backups stay.
 
 ## Several accounts, and tools on Windows
 

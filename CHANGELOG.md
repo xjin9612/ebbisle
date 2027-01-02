@@ -42,7 +42,8 @@ First release.
 - Point at the pet and the cursor turns into its treat; click to feed it. Can be turned off to let clicks through
 
 ### Setup
-- Install button: the island puts its own part into WSL and sets up the hooks after telling you what it will change. `ebbisle setup --remove` takes them out again
+- Install button: the island puts its own part into WSL and sets up the hooks after telling you what it will change.
+- Uninstall button: takes out the hooks, the part in WSL and starting with Windows, and asks whether to delete your settings and history too. If the part in WSL is deleted by hand, your agents keep working
 - Tells you when there is a new version and updates after you click. If the new version does not start, the old one comes back
 - Check button: shows whether WSL, the collector, and the usage and alerts of each account work, and what to do about what does not
 - Open log puts the latest records of the island and the collector in one file, without conversations or what other programs said

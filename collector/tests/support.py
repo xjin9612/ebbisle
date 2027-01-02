@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from ebbisle import sessions, store
+from ebbisle import homes, sessions, store
 from ebbisle.model import Provider
 
 ROOT = Path(__file__).parent.parent
@@ -44,9 +44,11 @@ class Sandbox(unittest.TestCase):
         self.bin = self.home / ".local/bin"
         self.bin.mkdir(parents=True)
         (self.bin / "python3").symlink_to(sys.executable)  # 設定檔裡的指令也用跑測試的這個版本
-        env = {"HOME": temp.name, "EBBISLE_HOME": f"{temp.name}/state", "PATH": f"{self.bin}:/usr/bin:/bin", "CODEX_HOME": f"{temp.name}/.codex"}
+        env = {"HOME": temp.name, "EBBISLE_HOME": f"{temp.name}/state", "PATH": f"{self.bin}:/usr/bin:/bin"}
         patch = mock.patch.dict(os.environ, env)
         patch.start()
+        for name in homes.VARIABLES.values():  # 測試可能是在某個帳號裡執行的
+            os.environ.pop(name, None)
         self.addCleanup(patch.stop)
 
     def script(self, name, body):

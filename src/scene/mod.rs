@@ -383,6 +383,8 @@ pub enum Action {
     /// 收起來，要從系統匣或再執行一次程式才會回來。
     Hide,
     Quit,
+    /// 移除 ebbisle。
+    Uninstall,
 }
 
 impl Action {
@@ -438,6 +440,8 @@ pub struct Data {
     pub looked: Option<String>,
     /// 按了「開啟日誌」，還在等 WSL 的紀錄。
     pub opening_log: bool,
+    /// 正在移除。
+    pub removing: bool,
     pub sessions: Sessions,
     pub system: System,
     pub settings: Settings,
@@ -1337,7 +1341,13 @@ fn settings_page(s: &mut Scene, data: &Data) -> f32 {
             y = group(s, y, rows);
             let leave = Control::Buttons(vec![button(t!("檢查新版"), Action::CheckUpdate), button(t!("隱藏"), Action::Hide), button(t!("結束"), Action::Quit)]);
             let detail = data.looked.clone().unwrap_or_else(|| t!("隱藏後，點系統匣圖示就會回來"));
-            group(s, y, vec![Row::new(format!("ebbisle {VERSION}"), detail, leave)])
+            y = group(s, y, vec![Row::new(format!("ebbisle {VERSION}"), detail, leave)]);
+            let (detail, remove) = if data.removing {
+                (t!("正在移除，WSL 沒開的話會先啟動它"), Control::Busy)
+            } else {
+                (t!("拿掉加在 AI 工具裡的設定，和 WSL 裡的程式"), open(t!("移除"), Action::Uninstall))
+            };
+            group(s, y, vec![Row::new(t!("移除 ebbisle"), detail, remove)])
         }
         Section::Look => {
             let themes = THEMES.map(|(theme, name)| pick(i18n::translate(name), &|s| s.theme = theme));
@@ -1971,6 +1981,14 @@ pub(super) mod tests {
         assert_eq!(under(&settings, at.x + 5.0, at.y - 7.0).as_ref(), Some(action));
         let (at, _) = find(&|a| *a == Action::Quit);
         assert_eq!(under(&settings, at.x + 5.0, at.y - 2.0), None, "結束要真的點在按鈕上");
+        let (at, _) = find(&|a| *a == Action::Uninstall);
+        assert_eq!(under(&settings, at.x + 5.0, at.y - 2.0), None);
+    }
+
+    #[test]
+    fn removing_cannot_be_started_twice() {
+        let has = |removing| actions(&panel(Page::Settings, &Data { removing, ..Default::default() }, &CLOCK, f32::MAX)).contains(&&Action::Uninstall);
+        assert_eq!([has(false), has(true)], [true, false]);
     }
 
     #[test]
@@ -2088,7 +2106,7 @@ pub(super) mod tests {
     fn a_page_is_cut_between_its_cards() {
         let page = panel(Page::Settings, &Data::default(), &CLOCK, f32::MAX);
         let bands = page.bands();
-        assert!(bands.len() == 5 && bands[0] == (0.0, page.fixed) && bands.last().unwrap().1 == page.h, "{bands:?}");
+        assert!(bands.len() == 6 && bands[0] == (0.0, page.fixed) && bands.last().unwrap().1 == page.h, "{bands:?}");
         assert!(bands.windows(2).all(|two| two[0].1 == two[1].0), "不能有空隙，也不能重疊");
         assert_eq!(line(&Data::default(), NOW).bands().len(), 1);
     }

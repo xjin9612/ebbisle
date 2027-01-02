@@ -476,6 +476,7 @@ impl App {
                 self.toasts.extend(said.map(|(title, body, mood)| Alert { title, body, about: None, mood }));
             }
             Report::Checked(checks) => self.data.checkup = Checkup { running: false, checks },
+            Report::Removed(..) => self.data.removing = false,
             Report::LogOpened => self.data.opening_log = false,
             Report::Said(alert) => self.toasts.push_back(alert),
             Report::Answered(id, true) => {
@@ -675,6 +676,12 @@ impl App {
     pub fn install(&mut self) {
         self.data.setup = Setup::Working;
         self.errand(Errand::Install);
+        self.show(false);
+    }
+
+    pub fn uninstall(&mut self, purge: bool) {
+        self.data.removing = true;
+        self.errand(Errand::Uninstall(purge));
         self.show(false);
     }
 

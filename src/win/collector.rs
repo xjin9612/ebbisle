@@ -34,6 +34,8 @@ const ANSWER_WAIT: Duration = Duration::from_secs(10);
 /// 收集器的檔案，建置時放進來的。
 const FILES: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/collector.rs"));
 const INSTALLER: &str = include_str!("../../collector/ebbisle/install.py");
+/// 這個執行檔帶的收集器是哪一次建置的。
+const BUILD: &str = env!("EBBISLE_BUILD");
 const WSL: &str = "wsl.exe";
 /// WSL 裡沒有 Python 時的結束代碼。
 const NO_PYTHON: i32 = 42;
@@ -60,6 +62,8 @@ pub enum Errand {
     Remove(String),
     Projects,
     Install,
+    /// 移除 WSL 裡的；`true` 是連設定和紀錄一起刪。
+    Uninstall(bool),
     /// 看每一項設定好了沒。
     Check,
     Start(Start, String),
@@ -82,6 +86,8 @@ pub enum Report {
     /// 捷徑的名稱；在 WSL 執行的附上最後一行輸出，或失敗的原因。
     Ran(String, Result<Option<String>, String>),
     Checked(Vec<Check>),
+    /// WSL 裡的移除了，附上沒有清掉的；或失敗的原因。
+    Removed(bool, Result<Vec<String>, String>),
     /// 日誌打開了，或已經說過打不開的原因。
     LogOpened,
     /// 要跳出來說的結果。
@@ -161,7 +167,7 @@ pub fn run(mut settings: Settings, asks: &Receiver<Ask>, report: impl Fn(Report)
         let failed = result.is_err();
         match result {
             Ok(usage) => {
-                report(Report::Setup(Setup::of(usage.version.as_deref())));
+                report(Report::Setup(setup_of(&usage)));
                 report(Report::Fresh(usage));
             }
             Err(Trouble::Missing) => {
@@ -224,7 +230,7 @@ pub fn run_errands(errands: &Receiver<(Settings, Errand)>, report: impl Fn(Repor
 
 impl Errand {
     fn skips_the_line(&self) -> bool {
-        matches!(self, Self::Answer(..) | Self::Notify(_) | Self::Install | Self::Check | Self::Shortcut(..))
+        matches!(self, Self::Answer(..) | Self::Notify(_) | Self::Install | Self::Uninstall(_) | Self::Check | Self::Shortcut(..))
     }
 }
 
@@ -239,7 +245,7 @@ fn run_errand(settings: &Settings, errand: Errand, report: &impl Fn(Report)) {
         Errand::Add { .. } => t!("沒有加入帳號"),
         Errand::Remove(_) => t!("沒有移除帳號"),
         Errand::Start(..) => t!("沒有開新分頁"),
-        Errand::Projects | Errand::Shortcut(..) | Errand::Install | Errand::Check => String::new(),
+        Errand::Projects | Errand::Shortcut(..) | Errand::Install | Errand::Uninstall(_) | Errand::Check => String::new(),
     };
     // 通知指令說的話可能夾帶 token，只顯示；收集器的日誌有結束代碼
     let private = matches!(errand, Errand::Notify(_));
@@ -269,6 +275,10 @@ fn run_errand(settings: &Settings, errand: Errand, report: &impl Fn(Report)) {
         Errand::Install => {
             let done = install(settings).inspect_err(|why| files::log(&format!("沒有裝好收集器：{why}")));
             report(Report::Setup(done.unwrap_or_else(Setup::Failed)));
+            Ok(())
+        }
+        Errand::Uninstall(purge) => {
+            report(Report::Removed(purge, uninstall(settings, purge).inspect_err(|why| files::log(&format!("沒有移除：{why}")))));
             Ok(())
         }
         Errand::Check => {
@@ -330,11 +340,11 @@ fn check(settings: &Settings, report: &impl Fn(Report)) -> Vec<Check> {
             return checks;
         }
     };
-    let (version, setup) = (usage.version.clone(), Setup::of(usage.version.as_deref()));
+    let (version, setup) = (usage.version.clone(), setup_of(&usage));
     report(Report::Setup(setup.clone()));
     report(Report::Fresh(usage));
     if setup == Setup::Old {
-        checks.push(Check::bad(ours(), t!("比小島舊，更新後再檢查其他的"), true));
+        checks.push(Check::bad(ours(), t!("和小島不是同一版，更新後再檢查其他的"), true));
         return checks;
     }
     checks.push(Check::good(ours(), version.unwrap_or_default()));
@@ -356,28 +366,57 @@ struct Installed {
     kept: Option<String>,
 }
 
-/// 把這個執行檔帶的收集器放進 WSL 並設定好；回傳 `Done` 或 `Partly`。
-fn install(settings: &Settings) -> Result<Setup, String> {
-    let distro = distro(settings)?;
+fn setup_of(usage: &Snapshot) -> Setup {
+    Setup::of(usage.version.as_deref(), usage.build.as_deref(), BUILD)
+}
+
+/// 在 WSL 執行安裝程式，把這個執行檔帶的收集器交給它；回傳標準輸出和標準錯誤。
+fn run_installer(distro: &str, settings: &Settings, options: &str) -> Result<(String, String), String> {
     let files: Vec<_> = FILES.iter().map(|(name, data)| ((*name).to_string(), data.to_vec())).collect();
     // 先是安裝程式的長度和內容，後面接著 zip
     let input = [format!("{}\n{INSTALLER}", INSTALLER.len()).into_bytes(), pack(&files)].concat();
     let command = format!(
         "command -v python3 > /dev/null || exit {NO_PYTHON}; \
-         PYTHONUTF8=1 exec python3 -c 'import sys;n=int(sys.stdin.buffer.readline());exec(sys.stdin.buffer.read(n))' {}",
+         PYTHONUTF8=1 exec python3 -c 'import sys;n=int(sys.stdin.buffer.readline());exec(sys.stdin.buffer.read(n))' {} {options}",
         quoted(&settings.collector)
     );
-    let (out, err, status) = execute(WSL, &["-d", &distro, "--exec", "sh", "-c", &command], Some(&input), TIMEOUT)?;
+    let (out, err, status) = execute(WSL, &["-d", distro, "--exec", "sh", "-c", &command], Some(&input), TIMEOUT)?;
     if gave_up(status) {
-        files::log(&format!("安裝收集器時 wsl 失敗（{status}）：{}", reason(&out, &err)));
+        files::log(&format!("執行安裝程式時 wsl 失敗（{status}）：{}", reason(&out, &err)));
         return Err(cut_off());
     }
     if status.code() == Some(NO_PYTHON) {
         return Err(no_python());
     }
     if !err.trim().is_empty() {
-        files::log(&format!("安裝收集器：{}", err.trim()));
+        files::log(&format!("安裝程式：{}", err.trim()));
     }
+    Ok((out, err))
+}
+
+#[derive(Deserialize)]
+struct Removed {
+    done: bool,
+    said: Vec<String>,
+    left: Vec<String>,
+    missing: Vec<String>,
+}
+
+/// 回傳沒有清掉的，一項一句。沒有 WSL 就只剩 Windows 這邊，不算失敗。
+fn uninstall(settings: &Settings, purge: bool) -> Result<Vec<String>, String> {
+    let Ok(distro) = distro(settings) else { return Ok(Vec::new()) };
+    let (out, err) = run_installer(&distro, settings, if purge { "--remove --purge" } else { "--remove" })?;
+    let answer: Removed = serde_json::from_str(&out).map_err(|_| trouble(&err))?;
+    if !answer.done {
+        return Err(answer.said.join("\n"));
+    }
+    let left = answer.left.iter().map(|path| t!("WSL 的 {path} 還在，裡面有你自己的檔案，或是沒有權限刪除", path = path));
+    Ok(answer.missing.iter().cloned().chain(left).collect())
+}
+
+/// 把這個執行檔帶的收集器放進 WSL 並設定好；回傳 `Done` 或 `Partly`。
+fn install(settings: &Settings) -> Result<Setup, String> {
+    let (out, _) = run_installer(&distro(settings)?, settings, &format!("--build {BUILD}"))?;
     let done: Installed = serde_json::from_str(&out).map_err(|_| crashed())?;
     let kept = done.kept.map(|folder| t!("有你改過或同名的檔案換成新版了，原本的留在 WSL 的 {folder}", folder = folder));
     let said = done.said.into_iter().chain(kept.clone()).collect();

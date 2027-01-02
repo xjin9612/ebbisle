@@ -8,7 +8,7 @@ from __future__ import annotations
 import os
 import time
 
-from . import accounts, extra, providers, setup
+from . import accounts, extra, homes, providers, setup
 from .activity import DAYS
 from .store import activity_file, data_dir, island_dir, load_json, read_rows
 from .text import age, span, t
@@ -22,7 +22,7 @@ def run() -> list[dict]:
     result = load_json(data_dir() / "latest.json")
     latest = {p["id"]: p for p in result.get("providers", [])}
     known = accounts.load(providers.tools())
-    heard = _heard(known)
+    heard, moved = _heard(known), homes.moved()
     rows = [_island()]
     for account in known:
         usage = latest.get(account.id)
@@ -30,7 +30,7 @@ def run() -> list[dict]:
         if not usage and now - last > WEEK:
             rows.append(_row(account.name, ABSENT, ""))
             continue
-        rows += [_usage(account, usage, now), _alerts(account, last, now)]
+        rows += [_usage(account, usage, now), _alerts(account, last, now, moved.get(account.tool) if homes.is_usual(account) else None)]
     if extra.command():
         error = result.get("extra_error")
         rows.append(_row(t("額外的額度"), BAD if error else GOOD, error or ""))
@@ -70,8 +70,11 @@ def _island() -> dict:
     return _row(name, GOOD, "")
 
 
-def _alerts(account: accounts.Account, heard: int, now: int) -> dict:
+def _alerts(account: accounts.Account, heard: int, now: int, moved: str | None) -> dict:
+    """`moved` 是使用者的 shell 現在指定的設定資料夾，和裝的地方不同才有。"""
     name = t("{name} 的提醒", name=account.name)
+    if moved is not None:
+        return _row(name, BAD, t("設定資料夾換成 {folder} 了，那裡還沒有設定", folder=moved or f"~/{accounts.FOLDERS[account.tool]}"), fix=True)
     try:
         if not account.home().is_dir():
             return _row(name, UNSURE, t("還沒有用過。用一次再檢查，才能設定"))

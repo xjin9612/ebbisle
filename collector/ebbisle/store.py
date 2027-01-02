@@ -102,6 +102,11 @@ def accounts_file() -> Path:
     return data_dir() / "accounts.json"
 
 
+def homes_file() -> Path:
+    """使用者在 shell 裡換過的設定資料夾，見 `homes`。"""
+    return data_dir() / "homes.json"
+
+
 def is_removed(account: str) -> bool:
     """帳號移除了，但已經開著的工具還留著它的 hook。"""
     retired = load_json(accounts_file()).get("retired")

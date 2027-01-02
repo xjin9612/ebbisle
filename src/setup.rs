@@ -8,7 +8,7 @@ pub enum Setup {
     #[default]
     Ready,
     Missing,
-    /// 裝的比小島舊。
+    /// 裝的比小島舊，或不是這個小島帶的。
     Old,
     /// 檔案不完整或被改壞了。
     Broken,
@@ -33,9 +33,15 @@ impl Setup {
         }
     }
 
-    /// 照收集器回報的版本看；沒有回報就當作舊的。
-    pub fn of(version: Option<&str>) -> Self {
-        if version.is_none_or(|version| is_older(version, VERSION)) { Self::Old } else { Self::Ready }
+    /// 照收集器回報的版本和建置看；沒有回報就當作舊的。`mine` 是這個小島帶的。
+    pub fn of(version: Option<&str>, build: Option<&str>, mine: &str) -> Self {
+        // 手動安裝的建置是空的，不換掉
+        let other = || build.is_none_or(|build| !build.is_empty() && build != mine);
+        match version {
+            Some(version) if is_older(VERSION, version) => Self::Ready,
+            Some(VERSION) if !other() => Self::Ready,
+            _ => Self::Old,
+        }
     }
 }
 
@@ -51,8 +57,18 @@ mod tests {
 
     #[test]
     fn only_an_older_one_needs_an_update() {
-        assert_eq!(Setup::of(None), Setup::Old);
-        assert_eq!([VERSION, "99.0.0", "0.0.9"].map(|version| Setup::of(Some(version))), [Setup::Ready, Setup::Ready, Setup::Old]);
+        let of = |version, build| Setup::of(version, build, "b");
+        assert_eq!(of(None, None), Setup::Old);
+        assert_eq!([VERSION, "99.0.0", "0.0.9"].map(|version| of(Some(version), Some("b"))), [Setup::Ready, Setup::Ready, Setup::Old]);
+    }
+
+    #[test]
+    fn the_same_version_may_still_be_another_build() {
+        let of = |version, build| Setup::of(Some(version), build, "b");
+        assert_eq!(of(VERSION, Some("a")), Setup::Old, "例如裝過測試版");
+        assert_eq!(of(VERSION, None), Setup::Old, "還不會回報建置的");
+        assert_eq!(of(VERSION, Some("")), Setup::Ready, "使用者自己裝的");
+        assert_eq!(of("99.0.0", Some("a")), Setup::Ready);
     }
 
     #[test]

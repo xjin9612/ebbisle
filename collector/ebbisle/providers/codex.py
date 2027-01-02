@@ -34,7 +34,7 @@ class Codex(Provider):
         if not command:
             raise NotInstalled
         home = self.account.home()
-        env = shell.env_for(self.account, command[0], {"CODEX_HOME": home} if self.account.folder else {})
+        env = shell.env_for(self.account, command[0], {"CODEX_HOME": home} if self.account.has_own_folder() else {})
         try:
             return Reading(int(time.time()), parse_live(ask(command, env, shell.folder(self.account))))
         except ReadFailed:

@@ -13,7 +13,7 @@ import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import accounts, approvals, providers
+from . import accounts, approvals, homes, providers
 from .accounts import WINDOWS, Account, BadAccounts
 from .sessions import EVENTS
 from .store import data_dir, load_json, locked, save_json
@@ -35,13 +35,23 @@ class Result:
 
     text: str
     failed: bool = False
+    # 找不到資料夾，不知道裡面的 hook 拿掉了沒
+    missing: bool = False
+
+
+def install() -> list[Result]:
+    """安裝和更新時用：使用者換過設定資料夾的，改寫到新的那裡。"""
+    homes.follow()
+    return run(False)
 
 
 def run(remove: bool, chosen: list[Account] | None = None) -> list[Result]:
-    """`chosen` 省略就是全部的帳號。"""
+    """`chosen` 省略就是全部的帳號；移除時包含以前用過的資料夾。"""
     jobs = _jobs()
-    report = []
-    for account in accounts.load(providers.tools()) if chosen is None else chosen:
+    report: list[Result] = []
+    if chosen is None:
+        chosen = [*accounts.load(providers.tools()), *(homes.past() if remove else [])]
+    for account in chosen:
         if account.tool not in jobs:
             continue
         name = "Claude Code" if account.name == "Claude" else account.name
@@ -52,6 +62,13 @@ def run(remove: bool, chosen: list[Account] | None = None) -> list[Result]:
             continue
         place, change = jobs[account.tool]
         file = folder / place
+        if not folder.is_dir() and (account.has_own_folder() or account.where == WINDOWS):
+            # 使用者指定或自己加的，可能是磁碟沒有掛載
+            if remove:
+                report.append(Result(t("{name}：找不到 {folder}，裡面的 hook 沒有拿掉", name=name, folder=folder), missing=True))
+            else:
+                report.append(Result(t("{name}：找不到 {folder}，沒有設定", name=name, folder=folder), failed=True))
+            continue
         if not folder.is_dir():
             report.append(Result(t("{name}：沒有安裝，略過", name=name)))
             continue
@@ -121,6 +138,8 @@ def _is_ours(command: str) -> bool:
             rest = rest[:-2]
     match rest:
         case ["hook", _, "--account", _, "--state", folder] if folder.startswith("/"):
+            if not command.endswith(f" --state {shlex.quote(folder)}"):  # 後面直接接了管線
+                return False
             rest = rest[:-2]
     match rest:
         case [*_, "--account", id] if re.fullmatch(r"[A-Za-z0-9_-]+", id):

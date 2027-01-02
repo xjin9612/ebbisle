@@ -2,7 +2,7 @@
 //!
 //! 別人給的檔案可能藏了指令，所以匯入前要把會執行的都列出來。
 
-use crate::pet::{Bundle, MAX_TREAT, unzip};
+use crate::pet::{Bundle, MAX_TREAT, Pet, unzip};
 use crate::settings::{BUILT_IN_PET, Settings, Treat};
 use crate::zip::{entries, pack};
 use std::fs;
@@ -119,6 +119,23 @@ fn visible(text: &str) -> String {
             || matches!(c, '\u{1bca0}'..='\u{1bca3}' | '\u{1d173}'..='\u{1d17a}' | '\u{e0000}'..='\u{e0fff}')
     };
     text.chars().map(|c| if hides(c) { format!("\\u{{{:x}}}", c as u32) } else { c.to_string() }).collect()
+}
+
+/// 刪掉寵物資料夾裡的寵物：`pet.json` 和它用到的圖。其他是使用者自己放的，留著，例如改名的備份和連結。
+pub fn remove_pets(folder: &Path) {
+    for entry in fs::read_dir(folder).into_iter().flatten().flatten().filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir())) {
+        let home = entry.path();
+        let Ok(text) = fs::read_to_string(home.join("pet.json")) else { continue };
+        let Ok(pet) = Pet::parse(&text) else { continue };
+        if entry.file_name().to_str() != Some(&pet.id) {
+            continue;
+        }
+        for name in pet.files().into_iter().chain(["pet.json"]) {
+            let _ = fs::remove_file(home.join(name));
+        }
+        let _ = fs::remove_dir(home);
+    }
+    let _ = fs::remove_dir(folder);
 }
 
 /// 全部寫好、舊的也留了一份，才一起換上；中途失敗就全部換回去。
@@ -262,6 +279,36 @@ mod tests {
         assert!(kept());
         assert_eq!((fs::read(&one).unwrap(), fs::read(&two).unwrap()), (b"new".to_vec(), b"new".to_vec()));
         fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn removing_pets_leaves_what_the_user_put_there() {
+        let folder = std::env::temp_dir().join(format!("ebbisle-remove-{}", std::process::id()));
+        for name in ["cat/pet.json", "cat/cat.png", "cat/draft.psd", "cat-backup/pet.json", "cat-backup/cat.png", "notes/a.txt"] {
+            let text = if name.ends_with("json") { r#"{"id":"cat","spritesheetPath":"cat.png"}"# } else { "" };
+            place(&[(folder.join(name), text.as_bytes())]).unwrap();
+        }
+        remove_pets(&folder);
+        let left = ["cat/pet.json", "cat/cat.png", "cat/draft.psd", "cat-backup/pet.json", "cat-backup/cat.png", "notes/a.txt"];
+        let left = left.map(|name| folder.join(name).exists());
+        fs::remove_dir_all(&folder).unwrap();
+        assert_eq!(left, [false, false, true, true, true, true]);
+        place(&[(folder.join("cat/pet.json"), br#"{"id":"cat","spritesheetPath":"cat.png"}"#)]).unwrap();
+        remove_pets(&folder);
+        assert!(!folder.exists());
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn removing_pets_does_not_follow_links() {
+        let folder = std::env::temp_dir().join(format!("ebbisle-linked-{}", std::process::id()));
+        place(&[(folder.join("mine/pet.json"), br#"{"id":"cat","spritesheetPath":"cat.png"}"#)]).unwrap();
+        fs::create_dir(folder.join("pets")).unwrap();
+        std::os::unix::fs::symlink(folder.join("mine"), folder.join("pets/cat")).unwrap();
+        remove_pets(&folder.join("pets"));
+        let kept = folder.join("mine/pet.json").exists();
+        fs::remove_dir_all(&folder).unwrap();
+        assert!(kept);
     }
 
     #[test]

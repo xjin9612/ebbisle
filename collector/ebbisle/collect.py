@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from . import __version__, activity, extra, providers, store, trend
+from . import __version__, activity, extra, install, providers, store, trend
 from .accounts import BadAccounts
 from .model import NotInstalled, Provider, ReadFailed
 from .text import t
@@ -61,7 +61,8 @@ def collect(only: list[str] | None = None, sources: list[Provider] | None = None
         # 只查其中一家時，保留其他家上次的結果
         others = [_expire(p, now) for i, p in old.items() if i in current and i not in asked]
         merged = sorted((p for p in fresh + others if p["id"] in current), key=lambda p: current.index(p["id"]))
-        after = {"schema": SCHEMA, "version": __version__, "generated_at": now, "providers": merged, "extra_error": failed, "extra_at": asked_at}
+        after = {"schema": SCHEMA, "version": __version__, "build": install.build(), "generated_at": now}
+        after |= {"providers": merged, "extra_error": failed, "extra_at": asked_at}
         # 每個額度最後的讀數時間；這次沒有回報，或暫時找不到工具的也留著
         after["seen"] = {id: times.get(id) or {} for id in current}
         for one in merged:

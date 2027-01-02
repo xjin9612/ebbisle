@@ -1,7 +1,7 @@
 //! 放在 %LOCALAPPDATA%\ebbisle 的檔案。
 
-use super::{desktop, dialog};
-use ebbisle::backup::place;
+use super::{desktop, dialog, treat};
+use ebbisle::backup::{place, remove_pets};
 use ebbisle::settings::Settings;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -26,6 +26,50 @@ pub fn dir() -> PathBuf {
     let dir = base.join("ebbisle");
     let _ = fs::create_dir_all(&dir);
     dir
+}
+
+/// 小島和收集器會寫進資料夾的檔案，包含寫到一半的暫存檔。
+fn is_ours(name: &str) -> bool {
+    const NAMES: [&str; 15] = [
+        SETTINGS,
+        USED,
+        OLD_SETTINGS,
+        LOG,
+        OLD_LOG,
+        "alerts.json",
+        "missed.json",
+        "projects.json",
+        "ready.lock",
+        "latest.json",
+        "sessions.json",
+        "requests.json",
+        "report.txt",
+        "import-commands.txt",
+        "update.json",
+    ];
+    // 小島的是 `名稱.tmp`，收集器的是 `.名稱.程序編號.tmp`
+    let whole = match name.strip_suffix(".tmp") {
+        Some(rest) => match rest.strip_prefix('.').and_then(|rest| rest.rsplit_once('.')) {
+            Some(("check", id)) if id.parse::<u32>().is_ok() => return true,
+            Some((whole, id)) if id.parse::<u32>().is_ok() => whole,
+            _ => rest,
+        },
+        None => name,
+    };
+    NAMES.contains(&whole)
+}
+
+/// 移除時刪掉小島放的。使用者自己放的留著，例如 ebbisle.exe；這時回傳資料夾。
+pub fn forget() -> Option<PathBuf> {
+    let dir = dir();
+    remove_pets(&dir.join("pets"));
+    treat::remove();
+    for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
+        if is_ours(&entry.file_name().to_string_lossy()) {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
+    fs::remove_dir(&dir).err().map(|_| dir)
 }
 
 /// 讀不到或格式不對就用預設值。
@@ -163,6 +207,15 @@ mod tests {
         drop(held);
         assert!(File::open(dir().join(&name)).is_ok());
         fs::remove_file(dir().join(name)).unwrap();
+    }
+
+    #[test]
+    fn removes_only_what_is_ours() {
+        let ours = ["settings.json", "latest.json.tmp", ".sessions.json.12.tmp", ".check.7.tmp", "ebbisle.old.log"];
+        assert!(ours.iter().all(|name| is_ours(name)));
+        assert!(
+            !["ebbisle.exe", "notes.txt", "my.tmp", "settings.json.bak", "settings.json.backup.tmp", ".sessions.json.old.tmp"].iter().any(|name| is_ours(name))
+        );
     }
 
     #[test]

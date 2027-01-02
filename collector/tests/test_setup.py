@@ -125,6 +125,14 @@ class SetupTest(Sandbox):
                     setup.run(True)
                     self.assertEqual(self.config(), mine)
 
+    def test_a_pipe_glued_to_the_state_folder_is_yours(self):
+        self.everyone()
+        account = accounts.Account("agy-2", "agy", "A", folder=str(self.home / ".gemini"))
+        hook = setup._command(account, "hook agy")
+        self.assertTrue(setup._is_ours(hook))
+        for tail in ("|cat", ">~/x", ";date"):
+            self.assertFalse(setup._is_ours(hook + tail), tail)
+
     def test_says_when_an_account_could_not_be_changed(self):
         self.everyone()
         (self.home / EVERY_FILE[0]).write_text("{ // 註解")

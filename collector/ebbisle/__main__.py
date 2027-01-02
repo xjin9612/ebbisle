@@ -6,6 +6,7 @@ import json
 import os
 import sys
 import time
+from pathlib import Path
 
 from .store import is_removed, log_error
 from .text import age, follow_windows, span, t
@@ -72,13 +73,22 @@ def command_line() -> int:
     new.add_argument("--desktop", action="store_true", help=t("Claude 桌面版登入的是這個帳號"))
     listing.add_parser("remove", help=t("移除帳號和它的 hook")).add_argument("id")
     commands.add_parser("setup", help=t("設定 statusline 和 hook")).add_argument("--remove", action="store_true", help=t("移除設定"))
+    gone = commands.add_parser("uninstall", help=t("移除 hook、statusline 和收集器的程式"))
+    gone.add_argument("--purge", action="store_true", help=t("連設定和紀錄一起刪"))
+    gone.add_argument("--target", type=Path, default=Path(__file__).resolve().parent.parent, help=t("收集器裝在哪裡"))
     commands.add_parser("system", help=t("輸出 WSL、Docker、port 的 JSON"))
     commands.add_parser("ask", help=t("小島用的：從標準輸入收請求，回 JSON"))
     args = parser.parse_args()
     if args.command == "setup":
-        report = setup.run(args.remove)
+        report = setup.run(True) if args.remove else setup.install()
         print("\n".join(one.text for one in report))
         return PARTLY if any(one.failed for one in report) else 0
+    if args.command == "uninstall":
+        from . import uninstall
+
+        answer = uninstall.run(args.target, args.purge)
+        print(json.dumps(answer, ensure_ascii=False) if args.json else "\n".join(told(answer)))
+        return 0 if answer["done"] else PARTLY
     if args.command == "system":
         print(json.dumps(system.read(), ensure_ascii=False))
         return 0
@@ -92,6 +102,13 @@ def command_line() -> int:
     result = collect(args.only)
     print(json.dumps(result, ensure_ascii=False, indent=2) if args.json else render(result))
     return 0
+
+
+def told(answer: dict) -> list[str]:
+    """移除的結果，一行一句。"""
+    if not answer["done"]:
+        return [*answer["said"], t("程式和紀錄都還沒刪，修好上面的設定檔再試一次")]
+    return [*answer["said"], *(t("{path} 還在，裡面有你自己的檔案，或是沒有權限刪除", path=path) for path in answer["left"])]
 
 
 def manage(args) -> list[str]:

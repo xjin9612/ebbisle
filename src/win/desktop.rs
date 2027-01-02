@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use ebbisle::clock::Clock;
 use ebbisle::place::Screen;
 use windows::Wdk::System::SystemServices::RtlGetVersion;
-use windows::Win32::Foundation::{GlobalFree, HANDLE, HGLOBAL, HWND, LPARAM, POINT, RECT};
+use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, GlobalFree, HANDLE, HGLOBAL, HWND, LPARAM, POINT, RECT};
 use windows::Win32::Globalization::{GetUserPreferredUILanguages, MUI_LANGUAGE_NAME};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows::Win32::Graphics::Gdi::{
@@ -22,8 +22,9 @@ use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, GetLastInputInfo, LASTINPUTINFO, VK_LBUTTON};
 use windows::Win32::UI::WindowsAndMessaging::{
     EDD_GET_DEVICE_INTERFACE_NAME, GW_HWNDPREV, GWL_EXSTYLE, GWL_STYLE, GetClassNameW, GetCursorPos, GetForegroundWindow, GetWindow, GetWindowLongW,
-    GetWindowRect, IDOK, IsIconic, IsWindowVisible, MB_DEFBUTTON2, MB_ICONERROR, MB_ICONQUESTION, MB_ICONWARNING, MB_OKCANCEL, MONITORINFOF_PRIMARY,
-    MessageBoxW, SPI_GETCLIENTAREAANIMATION, SystemParametersInfoW, WS_CAPTION, WS_EX_TRANSPARENT,
+    GetWindowRect, IDNO, IDOK, IDYES, IsIconic, IsWindowVisible, MB_DEFBUTTON2, MB_DEFBUTTON3, MB_ICONERROR, MB_ICONINFORMATION, MB_ICONQUESTION,
+    MB_ICONWARNING, MB_OKCANCEL, MB_YESNOCANCEL, MONITORINFOF_PRIMARY, MessageBoxW, SPI_GETCLIENTAREAANIMATION, SystemParametersInfoW, WS_CAPTION,
+    WS_EX_TRANSPARENT,
 };
 use windows::core::{BOOL, HSTRING, PCWSTR, PWSTR, w};
 
@@ -195,10 +196,16 @@ pub fn autostart() -> bool {
     unsafe { RegGetValueW(HKEY_CURRENT_USER, RUN_KEY, RUN_NAME, RRF_RT_REG_SZ, None, None, None).is_ok() }
 }
 
+/// 本來就沒有也算拿掉了。
+pub fn remove_autostart() -> bool {
+    let done = unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN_KEY, RUN_NAME) };
+    done.is_ok() || done == ERROR_FILE_NOT_FOUND
+}
+
 /// 寫在目前使用者的 Run 機碼：一般權限，不用管理員。
 pub fn set_autostart(on: bool) {
     if !on {
-        let _ = unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN_KEY, RUN_NAME) };
+        remove_autostart();
         return;
     }
     let Some(exe) = super::update::usual_path() else { return };
@@ -293,6 +300,19 @@ pub fn pasted(owner: HWND) -> String {
         let _ = CloseClipboard();
         text
     }
+}
+
+/// 「是」是 `true`，「否」是 `false`，取消是 `None`；預設停在取消。
+pub fn choose(question: &str) -> Option<bool> {
+    match unsafe { MessageBoxW(None, &HSTRING::from(question), w!("ebbisle"), MB_YESNOCANCEL | MB_ICONWARNING | MB_DEFBUTTON3) } {
+        IDYES => Some(true),
+        IDNO => Some(false),
+        _ => None,
+    }
+}
+
+pub fn inform(message: &str) {
+    unsafe { MessageBoxW(None, &HSTRING::from(message), w!("ebbisle"), MB_ICONINFORMATION) };
 }
 
 pub fn complain(message: &str) {

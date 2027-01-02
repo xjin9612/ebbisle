@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import shlex
@@ -17,6 +18,7 @@ if not __package__:
     sys.path[0] = str(Path(__file__).resolve().parent.parent)
 
 from ebbisle import accounts, projects, shell
+from ebbisle.homes import VARIABLES
 from ebbisle.text import t
 
 RESUME = {"claude": ["claude", "--resume"], "codex": ["codex", "resume"], "agy": ["agy", "--conversation"]}
@@ -67,12 +69,31 @@ def on_windows(id: str, session: str | None = None) -> tuple[list[str], dict] | 
 def command(id: str, session: str | None = None) -> str:
     account = find(id)
     words = shlex.join([*RESUME[account.tool], session] if session else START[account.tool])
-    if not account.folder:
-        return words
+    if not account.has_own_folder():
+        return _not_another(account, words)
     home = account.home()
     name, value = {"claude": ("CLAUDE_CONFIG_DIR", home), "codex": ("CODEX_HOME", home), "agy": ("HOME", home.parent)}[account.tool]
     # 不經過 env：它看不到使用者在 shell 設定的 alias 和函式
     return f"{name}={shlex.quote(str(value))} {words}"
+
+
+def _not_another(account: accounts.Account, words: str) -> str:
+    """使用者的 shell 把設定資料夾指到另外加的帳號時，預設的那個要先拿掉變數。"""
+    variable = VARIABLES.get(account.tool)
+    tests = []
+    for other in accounts.load(dict.fromkeys(accounts.FOLDERS, "")):
+        with contextlib.suppress(accounts.BadAccounts):
+            if other.tool == account.tool and other.id != account.id:
+                home = str(other.home())
+                # -ef 認得符號連結，但兩邊都要存在；資料夾不在時只能比文字
+                tests += [f"= {shlex.quote(home)}", f"= {shlex.quote(home + '/')}", f"-ef {shlex.quote(home)}"]
+    if not variable or not tests:
+        return words
+    if Path(shell.login_shell()).name == "fish":
+        # fish 沒有 unset；set -e 會刪掉使用者用 set -U 永久存的
+        is_another = "; or ".join(f'[ "${variable}" {test} ]' for test in tests)
+        return f"if {is_another}; env -u {variable} {words}; else; {words}; end"
+    return "".join(f'[ "${variable}" {test} ] && unset {variable}; ' for test in tests) + words
 
 
 def run(shortcut: dict) -> int:

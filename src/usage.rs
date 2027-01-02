@@ -15,6 +15,9 @@ pub struct Snapshot {
     /// 收集器的版本。
     #[serde(default)]
     pub version: Option<String>,
+    /// 它是哪一次建置的小島裝的；手動安裝的是空的。
+    #[serde(default)]
+    pub build: Option<String>,
     pub providers: Vec<Provider>,
     #[serde(default)]
     pub trend: Trend,
@@ -413,6 +416,7 @@ pub mod tests {
         Snapshot {
             extra_error: None,
             version: None,
+            build: None,
             providers: vec![
                 provider("claude", "Claude", 0, vec![window("five_hour", "5 小時", 18.0, 2 * HOUR, 300), window("seven_day", "每週", 60.0, 326_400, 10080)]),
                 provider("codex", "Codex", 120, vec![window("codex:300", "5 小時", 72.0, 9900, 300), window("codex:10080", "每週", 80.0, 416_400, 10080)]),

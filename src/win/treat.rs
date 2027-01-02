@@ -53,6 +53,15 @@ pub fn has_own() -> bool {
     folder().join(OWN).exists()
 }
 
+/// 移除時刪掉；使用者自己放進資料夾的留著。
+pub fn remove() {
+    let folder = folder();
+    for name in [OWN, OWN_EATEN] {
+        let _ = fs::remove_file(folder.join(name));
+    }
+    let _ = fs::remove_dir(folder);
+}
+
 /// 食物的圖，和吃完的圖。
 type Own = (Vec<u8>, Option<Vec<u8>>);
 

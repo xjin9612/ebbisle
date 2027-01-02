@@ -55,11 +55,17 @@ wsl sh -c "python3 collector/ebbisle/install.py ~/.local/share/ebbisle collector
 
 ### 移除
 
-各家工具的設定檔，第一次修改前會備份成 `*.ebbisle.bak`，原有內容都保留。要移除 hook 和 statusline，在 WSL 執行：
+在「設定」頁最下面按「移除」。它會拿掉加在各家工具設定檔裡的內容、WSL 裡的程式和開機啟動，再問你要不要連設定、帳號和紀錄一起刪。完成後刪掉 `ebbisle.exe`。
+
+小島打不開時，在 WSL 執行，再刪掉 `%LOCALAPPDATA%\ebbisle` 和 `ebbisle.exe`：
 
 ```bash
-cd ~/.local/share/ebbisle && python3 -m ebbisle setup --remove
+cd ~/.local/share/ebbisle && python3 -m ebbisle uninstall --purge
 ```
+
+- 省略 `--purge` 就留著設定、帳號和紀錄，它們在 `~/.local/state/ebbisle`。
+- 有設定檔改不了時什麼都不刪，修好再試一次。
+- 各家工具的設定檔，第一次修改前備份成 `*.ebbisle.bak`，移除後還在。
 
 ## 多個帳號、裝在 Windows 的工具
 
