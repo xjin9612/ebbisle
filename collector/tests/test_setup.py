@@ -5,6 +5,8 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
+from pathlib import Path
 from unittest import mock
 
 from ebbisle import accounts, install, sessions, setup
@@ -13,9 +15,16 @@ from support import ROOT, Sandbox, told
 EVERY_FILE = (".claude/settings.json", ".codex/hooks.json", ".gemini/config/hooks.json")
 
 
-def old(arguments):
-    """另一種寫法的指令，一樣要認得是自己加的。"""
-    return f"PYTHONPATH={shlex.quote(str(ROOT))} python3 -m ebbisle {arguments}"
+def with_path(_, arguments, original=""):
+    """以前的寫法，一樣要認得是自己加的。"""
+    then = f" --then {shlex.quote(original)}" if original else ""
+    return f"PYTHONPATH={shlex.quote(str(ROOT))} python3 -m ebbisle {arguments}{then}"
+
+
+def unguarded(_, arguments, original=""):
+    """也是以前的寫法：檔案不在時沒有處理。"""
+    then = f" --then {shlex.quote(original)}" if original else ""
+    return f"python3 -E {shlex.quote(str(ROOT / 'ebbisle/run.py'))} {arguments}{then}"
 
 
 def commands(value):
@@ -159,21 +168,26 @@ class SetupTest(Sandbox):
 
     def test_takes_over_what_was_written_another_way(self):
         self.everyone()
+        for written in (with_path, unguarded):
+            with self.subTest(written.__name__):
+                self.take_over(written)
+
+    def take_over(self, written):
         mine = {"matcher": "Bash", "hooks": [{"type": "command", "command": "python3 ~/scripts/ebbisle/run.py lint"}]}
         line = "bash 'my line.sh'"
         before = {"statusLine": {"type": "command", "command": line}, "hooks": {"Stop": [mine]}}
         for file in EVERY_FILE:
             (self.home / file).write_text(json.dumps(before if "claude" in file else {}))
-        with mock.patch("ebbisle.setup._command", lambda _, arguments: old(arguments)):
+        with mock.patch("ebbisle.setup._command", written):
             setup.run(False)
-        self.assertEqual(self.config()["statusLine"]["command"], f"{old('statusline')} --then {shlex.quote(line)}")
+        self.assertEqual(self.config()["statusLine"]["command"], written(None, "statusline", line))
         backup = self.home / f"{EVERY_FILE[0]}.ebbisle.bak"
         original = backup.read_text()
 
         self.assertIn("/hooks", told(setup.run(False)), "Codex 的指令變了，要重新信任")
         self.assertEqual(backup.read_text(), original, "備份仍是動手之前的")
         for file in EVERY_FILE:
-            self.assertFalse([c for c in commands(self.config(file)) if "-m ebbisle" in c], file)
+            self.assertFalse([c for c in commands(self.config(file)) if "ebbisle" in c and not c.startswith("[ -r ") and "scripts" not in c], file)
         config = self.config()
         self.assertTrue(config["statusLine"]["command"].endswith(f"ebbisle/run.py statusline --then {shlex.quote(line)}"))
         for event, groups in config["hooks"].items():
@@ -188,13 +202,66 @@ class SetupTest(Sandbox):
     def test_removes_both_the_old_and_the_new(self):
         mine = {"statusLine": {"type": "command", "command": "mine"}, "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "lint"}]}]}}
         self.everyone()
-        for written in (old, None):
+        for written in (with_path, unguarded, setup._command):
             for file in EVERY_FILE:
                 (self.home / file).write_text(json.dumps({} if "gemini" in file else mine))
-            with mock.patch("ebbisle.setup._command", (lambda _, arguments: old(arguments)) if written else setup._command):
+            with mock.patch("ebbisle.setup._command", written):
                 setup.run(False)
             setup.run(True)
             self.assertEqual([self.config(file) for file in EVERY_FILE], [mine, mine, {}])
+
+    def test_a_missing_collector_never_blocks_the_tool(self):
+        """使用者沒有先移除 hook 就刪掉資料夾；結束代碼 2 會擋下每一則訊息。"""
+        self.everyone()
+        folder = self.home / "it's gone"
+        shutil.copytree(ROOT / "ebbisle", folder / "ebbisle", ignore=shutil.ignore_patterns("__pycache__"))
+        line = "x=(mine too); echo ${x[1]}; cat"  # bash 才懂的寫法
+
+        def run(command):
+            done = subprocess.run(command, shell=True, input="{}", capture_output=True, text=True, cwd=self.home)
+            return done.returncode, done.stdout, done.stderr
+
+        for original, said in (("", ""), (line, "too\n{}")):
+            (self.home / EVERY_FILE[0]).write_text(json.dumps({"statusLine": {"type": "command", "command": original}} if original else {}))
+            subprocess.run(["python3", "-m", "ebbisle", "setup"], cwd=folder, capture_output=True, check=True)
+            hooks = {c for file in EVERY_FILE for c in commands(self.config(file)) if " hook " in c}
+            shown = self.config()["statusLine"]["command"]
+            self.assertEqual(len(hooks), 3)
+            away = folder.rename(self.home / "away")
+            self.assertEqual([run(hook) for hook in hooks], [(0, "{}\n", "")] * 3)
+            self.assertEqual(run(shown), (0, said, ""))
+            away.rename(folder)
+            (folder / "ebbisle/sessions.py").rename(folder / "sessions.py")
+            self.assertEqual([run(hook) for hook in hooks], [(0, "{}\n", "")] * 3, "檔案不齊")
+            (folder / "sessions.py").rename(folder / "ebbisle/sessions.py")
+            main = folder / "ebbisle/__main__.py"
+            good = main.read_text()
+            main.write_text("這個 Python 讀不懂(")
+            self.assertEqual([run(hook) for hook in hooks], [(0, "{}\n", "")] * 3, "Python 太舊")
+            main.write_text(good)
+        self.assertEqual([run(f"{hook} --unknown")[:2] for hook in hooks], [(0, "{}\n")] * 3, "別的版本寫的")
+
+    def test_ending_a_hook_ends_the_collector_too(self):
+        self.everyone()
+        setup.run(False)
+        hook = next(c for c in commands(self.config()) if " hook " in c)
+        with subprocess.Popen(["sh", "-c", hook], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL) as running:
+            name = Path(f"/proc/{running.pid}/comm")
+            for _ in range(100):
+                if name.read_text().startswith("python"):
+                    break
+                time.sleep(0.02)
+            self.assertTrue(name.read_text().startswith("python"), "shell 換成了 Python，結束它就不會留下別的")
+            running.kill()
+
+    def test_windows_claude_goes_on_when_wsl_fails(self):
+        self.everyone()
+        account = accounts.Account("claude-2", "claude", "W", accounts.WINDOWS, str(self.home / ".claude"))
+        with mock.patch.dict(os.environ, {"WSL_DISTRO_NAME": "Ubuntu"}):
+            setup.run(False, [account])
+        hooks = {event: groups[0]["hooks"][0] for event, groups in self.config()["hooks"].items()}
+        self.assertEqual([event for event, hook in hooks.items() if hook.get("onFailure")], ["PermissionRequest"])
+        self.assertEqual(hooks["PermissionRequest"]["onFailure"], "continue")
 
     def test_a_folder_with_spaces(self):
         self.everyone()

@@ -105,7 +105,7 @@ def _is_ours(command: str) -> bool:
         words = shlex.split(command)
     except ValueError:
         return False
-    match words:
+    match _unguarded(words):
         case ["python3", "-E", file, *rest] if file.endswith("/ebbisle/run.py"):
             pass
         case ["wsl.exe", "-d", _, "--cd", _, "--exec", "python3", "-m", "ebbisle", *rest]:
@@ -126,6 +126,15 @@ def _is_ours(command: str) -> bool:
         case [*_, "--account", id] if re.fullmatch(r"[A-Za-z0-9_-]+", id):
             rest = rest[:-2]
     return rest == ["statusline"] or (len(rest) == 2 and rest[0] == "hook" and rest[1] in EVENTS)
+
+
+def _unguarded(words: list[str]) -> list[str]:
+    """去掉「檔案不在時」那一段，留下平常執行的；不是 `_command` 寫的就原樣回傳。"""
+    for spare in (["echo", "{};"], ["true;"], ["bash", "-c", f"{words[-1]};"] if words else []):
+        file, end = words[2:3], 7 + len(spare)
+        if words[:end] == ["[", "-r", *file, "]", "||", "exec", *spare, "exec"] and words[end : end + 3] == ["python3", "-E", *file]:
+            return words[end:]
+    return words
 
 
 def _ours(config: dict) -> list[str]:
@@ -164,7 +173,8 @@ def _replace(file: Path, change) -> bool:
     return True
 
 
-def _command(account: Account, arguments: str) -> str:
+def _command(account: Account, arguments: str, original: str = "") -> str:
+    """`original` 是使用者原本的 statusline，接在後面執行。"""
     folder = Path(__file__).resolve().parent.parent
     # 第二個 Antigravity 帳號要換掉 HOME 才能用，hook 不能跟著把狀態存到那裡
     moved = account.tool == "agy" and account.folder and account.where != WINDOWS
@@ -175,8 +185,15 @@ def _command(account: Account, arguments: str) -> str:
         return f'wsl.exe -d {os.environ["WSL_DISTRO_NAME"]} --cd "/{folder}" --exec python3 -m ebbisle {arguments}'
     if moved:
         arguments += f" --state {shlex.quote(str(data_dir()))}"
-    # -E：使用者的 PYTHONPATH 可能有「.」，也會先從專案找模組
-    return f"python3 -E {shlex.quote(str(folder / 'ebbisle/run.py'))} {arguments}"
+    spare = "true" if arguments.startswith("statusline") else "echo '{}'"
+    if original:
+        arguments += f" --then {shlex.quote(original)}"
+        spare = f"bash -c {shlex.quote(original)}"
+    file = shlex.quote(str(folder / "ebbisle/run.py"))
+    # 檔案不在時 python3 以 2 結束，Claude Code 和 Codex 會當成擋下。
+    # 一定要 exec：不然工具結束 hook 時只結束 shell，留下等著核准的 python3。
+    # -E：使用者的 PYTHONPATH 可能有「.」，也會先從專案找模組。
+    return f"[ -r {file} ] || exec {spare}; exec python3 -E {file} {arguments}"
 
 
 def _line(config: dict) -> str:
@@ -191,8 +208,7 @@ def _claude(config: dict, account: Account, remove: bool) -> None:
     if not remove and original and account.where == WINDOWS:
         return
     if not remove:
-        then = f" --then {shlex.quote(original)}" if original else ""
-        config["statusLine"] = {**line, "type": "command", "command": _command(account, "statusline") + then}
+        config["statusLine"] = {**line, "type": "command", "command": _command(account, "statusline", original)}
     elif _is_ours(current):
         if original:
             config["statusLine"] = {**line, "command": original}
@@ -231,6 +247,9 @@ def _groups(config: dict, account: Account, remove: bool) -> None:
             handler = {"type": "command", "command": _command(account, f"hook {tool}"), "timeout": TIMEOUTS.get((tool, event), 10)}
             if event.startswith("PostToolUse"):
                 handler["async"] = True  # 每次用工具都會觸發，不要拖慢它
+            if event == approvals.EVENT and tool == "claude" and account.where == WINDOWS:
+                # 沒裝 Git Bash 時，這個 hook 失敗或逾時會擋下工具，例如 WSL 打不開
+                handler["onFailure"] = "continue"
             group = {"hooks": [handler]}
             if event in MATCHERS:
                 group["matcher"] = MATCHERS[event]

@@ -21,6 +21,9 @@ def main() -> int:
         case ["hook", tool, "--account", account, "--state", folder]:
             os.environ["EBBISLE_HOME"] = folder
             return run_hook(tool, account)
+        case ["hook", *_]:  # 別的版本寫的；交給 argparse 會以 2 結束，AI 工具會當成擋下
+            print("{}")
+            return 0
         case ["statusline", "--account", account, *then]:
             return statusline(account, then)
         case ["statusline", *then]:
@@ -144,10 +147,10 @@ def _status(payload: dict) -> str:
 
 
 def run_hook(tool: str, account: str | None) -> int:
-    from . import approvals, sessions
-
     reply: dict = {}
     try:
+        from . import approvals, sessions
+
         event = json.load(sys.stdin)
         def record():
             return sessions.handle(tool, event, account=account)

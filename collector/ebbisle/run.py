@@ -8,6 +8,10 @@ import sys
 
 if __name__ == "__main__":
     sys.path[0] = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    from ebbisle.__main__ import main
-
+    try:
+        from ebbisle.__main__ import main
+    except Exception:  # 檔案不齊，或 Python 太舊讀不懂；這個檔案本身不能用新語法
+        if sys.argv[1:2] == ["hook"]:
+            print("{}")
+        sys.exit(0)
     sys.exit(main())
