@@ -3,8 +3,10 @@
 小島把這個檔案的內容直接交給 python3 執行，那時 WSL 裡還沒有其他檔案，所以只能用標準函式庫。
 標準輸入是 zip，參數是要放的資料夾；結果以 JSON 印出來，錯誤是代號，由小島翻成文字。
 手動安裝時第二個參數是收集器的資料夾，結果印成一行一句。
+`--remove` 是移除：用 zip 裡的程式做，裝好的那份不齊或比較舊也能清乾淨。
 """
 
+import argparse
 import contextlib
 import fcntl
 import hashlib
@@ -25,7 +27,7 @@ OLDEST = (3, 10)
 # setup 的結束代碼：做完了，但有帳號沒有設定好
 PARTLY = 3
 # 用到才載入的，少了也不會馬上出錯
-LOADED_LATER = ("ask.py", "check.py", "launch.py", "run.py")
+LOADED_LATER = ("ask.py", "check.py", "homes.py", "launch.py", "run.py", "uninstall.py")
 # 安裝時用的暫存資料夾
 WORK = ".ebbisle-installing-"
 
@@ -35,8 +37,8 @@ class Refused(Exception):
 
 
 # 太舊的 Python 也要讀得進來，才能說出它太舊，所以型別寫成字串
-def install(archive: bytes, target: Path) -> "Path | None":
-    """回傳留著使用者原本檔案的資料夾；沒有要留的就是 None。"""
+def install(archive: bytes, target: Path, build: str = "") -> "Path | None":
+    """回傳留著使用者原本檔案的資料夾；沒有要留的就是 None。`build` 是哪一次建置的小島帶來的。"""
     # 開發用的工作目錄不能蓋掉
     if any((folder / ".git").exists() for folder in (target, target.parent)):
         raise Refused("repo")
@@ -45,12 +47,12 @@ def install(archive: bytes, target: Path) -> "Path | None":
     lock = os.open(target, os.O_RDONLY)
     try:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        return _install(archive, target)
+        return _install(archive, target, build)
     finally:
         os.close(lock)
 
 
-def _install(archive: bytes, target: Path) -> "Path | None":
+def _install(archive: bytes, target: Path, build: str) -> "Path | None":
     with zipfile.ZipFile(io.BytesIO(archive)) as source:
         files = {name: source.read(name) for name in source.namelist()}
     # 裡面的資料夾可能連到使用者開發用的 repo
@@ -70,14 +72,14 @@ def _install(archive: bytes, target: Path) -> "Path | None":
     outdated = {name: listed[name] for name in gone if is_ours(name)}
     ours = {name: _digest(data) for name, data in files.items()}
     # 過期的刪掉之後才從清單拿掉，中途停下來時下次才會再刪
-    files[LIST] = _list(ours | outdated)
+    files[LIST] = _list(ours | outdated, build)
     # 上次裝到一半被關掉時留下的
     for left in target.glob(f"{WORK}*"):
         shutil.rmtree(left, ignore_errors=True)
     kept = _keep(yours, target) if yours else None
     try:
         _replace(files, target)
-        _remove(outdated, ours, target)
+        _remove(outdated, ours, target, build)
     except BaseException as error:
         # 都換回去了才能刪；有一個沒換回去，這裡就是唯一的一份
         if kept and all(_same(kept / name, target / name) for name in yours):
@@ -99,12 +101,61 @@ def _digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _list(files: dict) -> bytes:
+def _list(files: dict, build: str) -> bytes:
     """裝了哪些檔案和內容的指紋；指紋不同就是使用者改過或換掉了。"""
-    return json.dumps({"installed_by": "ebbisle", "files": files}, indent=1).encode()
+    return json.dumps({"installed_by": "ebbisle", "build": build, "files": files}, indent=1).encode()
 
 
-def _remove(outdated: dict, ours: dict, target: Path) -> None:
+def build() -> str:
+    """裝著的是哪一次建置的小島帶來的；手動安裝和開發用的都是空的。"""
+    try:
+        return str(json.loads((Path(__file__).resolve().parent.parent / LIST).read_text(encoding="utf-8"))["build"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return ""
+
+
+def delete(target: Path) -> "list[Path]":
+    """刪掉安裝時放的檔案。使用者加的或改過的留著，這時回傳 `target`。"""
+    if not target.exists():
+        return []
+    # 等正在安裝的裝完
+    lock = os.open(target, os.O_RDONLY)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return _delete(target)
+    finally:
+        os.close(lock)
+
+
+def _delete(target: Path) -> "list[Path]":
+    listed = None if any((folder / ".git").exists() for folder in (target, target.parent)) else _installed(target)
+    if not listed:
+        return [target]  # 開發用的，或不是安裝器放的
+    stuck = {}
+    for name, digest in listed.items():
+        file = target / name
+        try:
+            if _is_inside(file, target) and _digest(file.read_bytes()) == digest:
+                file.unlink()
+        except FileNotFoundError:
+            pass
+        except OSError:  # 還在清單裡，下次才知道是安裝時放的
+            stuck[name] = digest
+    with contextlib.suppress(OSError):
+        if not stuck:
+            (target / LIST).unlink()
+    for left in target.glob(f"{WORK}*"):
+        shutil.rmtree(left, ignore_errors=True)
+    folders = {parent for name in listed for parent in (target / name).parents if parent == target or target in parent.parents}
+    for folder in sorted(folders, reverse=True):  # 由深到淺
+        if _is_inside(folder / LIST, target):
+            shutil.rmtree(folder / "__pycache__", ignore_errors=True)
+            with contextlib.suppress(OSError):
+                folder.rmdir()  # 還有東西就刪不掉
+    return [target] if target.exists() else []
+
+
+def _remove(outdated: dict, ours: dict, target: Path, build: str) -> None:
     """刪掉過期的；刪不掉的留在清單裡，下次再刪。"""
     left, failed = {}, None
     for name, digest in outdated.items():
@@ -115,7 +166,7 @@ def _remove(outdated: dict, ours: dict, target: Path) -> None:
             failed = error
     if outdated:
         with tempfile.TemporaryDirectory(dir=target, prefix=WORK) as work:
-            Path(work, LIST).write_bytes(_list(ours | left))
+            Path(work, LIST).write_bytes(_list(ours | left, build))
             os.replace(Path(work, LIST), target / LIST)
     if failed:
         raise failed
@@ -207,15 +258,32 @@ def setup(target: Path) -> dict:
     return {"said": done.stdout.splitlines(), "partly": done.returncode == PARTLY}
 
 
+def take_out(target: Path, purge: bool) -> int:
+    with tempfile.TemporaryDirectory() as folder:
+        with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as source:
+            source.extractall(folder)
+        command = [sys.executable, "-B", "-m", "ebbisle", "--json", "uninstall", "--target", str(target), *["--purge"] * purge]
+        return subprocess.run(command, cwd=folder).returncode
+
+
 def main() -> int:
-    target, *source = map(Path, sys.argv[1:])
+    parser = argparse.ArgumentParser()
+    parser.add_argument("target", type=Path)
+    parser.add_argument("source", type=Path, nargs="*")
+    parser.add_argument("--build", default="")
+    parser.add_argument("--remove", action="store_true")
+    parser.add_argument("--purge", action="store_true")
+    given = parser.parse_args()
+    target, source = given.target, given.source
+    if given.remove:
+        return take_out(target.resolve(), given.purge)
     answer, kept = {}, None
     try:
         if sys.version_info < OLDEST:
             raise Refused("python")
         if source and (source[0] / "ebbisle").resolve() == (target / "ebbisle").resolve():
             raise Refused("source")  # 會把使用者自己加的檔案當成安裝器的
-        kept = install(pack(source[0]) if source else sys.stdin.buffer.read(), target)
+        kept = install(pack(source[0]) if source else sys.stdin.buffer.read(), target, given.build)
         answer = setup(target)
     except Refused as why:
         answer = {"error": str(why)}

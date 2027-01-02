@@ -63,7 +63,7 @@
 | 項目 | 填什麼 | 不填時 |
 |---|---|---|
 | `alerts.low` | 額度剩百分之幾時提醒，`0` 是不提醒 | `20` |
-| `alerts.waiting` | AI 等你回覆時提醒 | `true`（開） |
+| `alerts.waiting` | AI 等你回覆，或出錯停下來時提醒 | `true`（開） |
 | `alerts.done` | AI 做完時提醒 | `true`（開） |
 | `quiet.now` | 勿擾，直到關掉 | `false`（關） |
 | `quiet.daily` | 每天固定勿擾 | `false`（關） |
@@ -148,7 +148,7 @@
 都在「設定」頁的「一般」。
 
 - **匯出**：存成一個 zip，裝著設定、正在用的匯入寵物和自己的食物圖。不含帳號、登入狀態、用量、對話紀錄和開機啟動。裡面有你的捷徑和指令，公開前先看過。
-- **匯入**：讀匯出的 zip，或單獨一份 `settings.json`。整份檢查過才套用。`distro`、`collector` 和 `launch.account` 保留這台電腦的。檔案裡有指令時（包含 `limits_command`）會先列出來，你同意才套用。
-- **恢復預設**：捷徑和離開通知也會清掉。語言、`distro`、`collector`、`launch.account`、帳號、開機啟動和匯入的寵物不動。
+- **匯入**：讀匯出的 zip，或單獨一份 `settings.json`。整份檢查過才套用。`distro`、`collector`、`launch.account`、`place.screen` 和 `quiet.now` 保留這台電腦的。檔案裡有指令時（包含 `limits_command`）會先列出來，你同意才套用。
+- **恢復預設**：捷徑和離開通知也會清掉。語言、`distro`、`collector`、`launch.account`、`place.screen`、`quiet.now`、帳號、開機啟動和匯入的寵物不動。
 
-匯入和恢復預設之前，原本的設定會留成 `settings.before.json`，要還原就匯入它。圖片不會留下舊的：`id` 相同的寵物直接換掉，自己的食物只有一組（食物和吃完的圖），不管檔名都會整組換掉。
+匯入和恢復預設之前，原本的設定會留成 `settings.before.json`，要還原就匯入它；原本就寫錯的，要先修好那一份。圖片不會留下舊的：`id` 相同的寵物直接換掉，自己的食物只有一組（食物和吃完的圖），不管檔名都會整組換掉。

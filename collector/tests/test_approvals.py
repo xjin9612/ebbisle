@@ -77,6 +77,10 @@ class ApprovalTest(SessionBox):
             self.assertIn("不等了", answer({"do": "answer", "id": id, "choice": choice})["error"])
         self.assertEqual(list(store.data_dir().glob("ask-*")), [])
 
+    def test_a_project_on_windows(self):
+        event = self.event(cwd=r"D:\\work\\demo")
+        self.assertEqual(approvals._describe("codex", event, "codex")["project"], "demo")
+
     def test_the_terminal_may_answer_first(self):
         first = self.hook(self.event())
         self.asking()

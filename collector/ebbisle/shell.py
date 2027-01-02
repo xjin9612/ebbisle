@@ -9,6 +9,7 @@ import shutil
 import signal
 import subprocess
 import time
+from collections.abc import Iterable
 from pathlib import Path
 
 from .accounts import WINDOWS, Account
@@ -21,6 +22,7 @@ WINDOWS_ROOT = Path("/mnt/c")
 # 載入使用者的 shell 可能要一兩秒，結果留一小時
 ASK_SHELL_AGAIN = 3600
 SHELL_TIMEOUT = 10
+MARK = "ebbisle-found"
 
 
 def command(account: Account, name: str) -> list[str] | None:
@@ -83,13 +85,25 @@ def startable(names: list[str]) -> set[str]:
 
 
 def _ask_shell(names: list[str]) -> list[str] | None:
-    """`None` 是沒有回答。"""
-    mark = "ebbisle-found"
+    answers = ask([f'command -v {name} | sed "s/^/{MARK} {name} /"' for name in names])
+    if answers is None:
+        return None
+    found = [answer.split(" ", 1) for answer in answers]
+    # /mnt 底下是 Windows 版，和 find 一樣不算
+    return [name for name, place in found if name in names and not place.startswith("/mnt/")]
+
+
+def ask(steps: list[str], without: Iterable[str] = ()) -> list[str] | None:
+    """在使用者的 shell 執行，回傳以 `MARK` 開頭的每一行；`None` 是沒有回答。
+
+    `without` 是不能帶進去的變數：呼叫的人可能是在別的帳號裡執行的。
+    """
     # 先換行：設定檔可能印出沒有換行的字，例如改游標形狀的
-    script = "; ".join(["echo", *(f'command -v {name} | sed "s/^/{mark} {name} /"' for name in names), f"echo {mark}"])
+    script = "; ".join(["echo", *steps, f"echo {MARK}"])
+    env = {name: value for name, value in os.environ.items() if name not in set(without)}
     try:
         child = subprocess.Popen(
-            [login_shell(), "-lic", script], cwd=Path.home(), start_new_session=True,
+            [login_shell(), "-lic", script], cwd=Path.home(), start_new_session=True, env=env,
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
         )
     except OSError:
@@ -102,11 +116,7 @@ def _ask_shell(names: list[str]) -> list[str] | None:
                 os.killpg(child.pid, signal.SIGKILL)
             out = error.stdout or b""  # 設定檔開的背景程式會占著輸出，這時已經回答了
     lines = out.decode(errors="replace").splitlines()
-    if mark not in lines:
-        return None
-    answers = [line.split(" ", 2) for line in lines if line.startswith(f"{mark} ")]
-    # /mnt 底下是 Windows 版，和 find 一樣不算
-    return [name for _, name, place in answers if name in names and not place.startswith("/mnt/")]
+    return [line.removeprefix(f"{MARK} ") for line in lines if line.startswith(f"{MARK} ")] if MARK in lines else None
 
 
 def login_shell() -> str:

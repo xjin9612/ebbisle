@@ -6,6 +6,7 @@ Codex 和 Antigravity 沒有文件，讀它們自己的索引；格式變了就�
 
 from __future__ import annotations
 
+import contextlib
 import json
 from pathlib import Path
 
@@ -37,8 +38,13 @@ def _home(tool: str, account: str) -> Path:
 
 def _codex(home: Path, id: str) -> str | None:
     # 每次改名都加一行，最後一行才是現在的
-    lines = (home / "session_index.jsonl").read_text(encoding="utf-8").splitlines()
-    return next((json.loads(line)["thread_name"] for line in reversed(lines) if id in line), None)
+    for line in reversed((home / "session_index.jsonl").read_text(encoding="utf-8").splitlines()):
+        if id not in line:  # 別的對話的名稱也可能有這個 id，所以下面再比對一次
+            continue
+        with contextlib.suppress(ValueError, AttributeError):  # 正在寫的那一行
+            if (row := json.loads(line)).get("id") == id:
+                return row.get("thread_name")
+    return None
 
 
 def _agy(home: Path, id: str) -> str | None:

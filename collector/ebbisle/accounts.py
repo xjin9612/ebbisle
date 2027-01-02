@@ -6,12 +6,11 @@
 from __future__ import annotations
 
 import json
-import os
 import re
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
-from .store import accounts_file, load_json, locked, save_json, windows_home
+from .store import accounts_file, homes_file, load_json, locked, save_json, windows_home
 from .text import t
 
 WSL, WINDOWS = "wsl", "windows"
@@ -44,8 +43,14 @@ class Account:
             if not home:
                 raise BadAccounts(t("還不知道 Windows 使用者是誰，請先執行一次小島，或用 --folder 指定設定資料夾"))
             return home / name
-        custom = os.environ.get("CODEX_HOME") if self.tool == "codex" else None
-        return Path(custom) if custom else Path.home() / name
+        return Path(self._moved() or Path.home() / name)
+
+    def has_own_folder(self) -> bool:
+        """設定資料夾不是預設的，執行它的時候要說是哪一個。"""
+        return bool(self.folder or (self.where == WSL and self._moved()))
+
+    def _moved(self) -> str | None:
+        return load_json(homes_file()).get(self.tool)
 
 
 def load(tools: dict[str, str]) -> list[Account]:

@@ -8,6 +8,8 @@ const LINE: f32 = 20.0;
 const BUTTON: f32 = 36.0;
 /// 內嵌底色裡的左右留白。
 const WELL: f32 = 12.0;
+/// 選項前面的圓點或勾選框。
+const TICK: f32 = 16.0;
 /// 換行時往回找空白的範圍，超過就直接折斷。
 const WORD: usize = 24;
 /// 規則用頓號隔開，換行時一條規則盡量不拆開。
@@ -59,6 +61,8 @@ pub(super) fn card(s: &mut Scene, (x, y): (f32, f32), (id, one): (&String, &Appr
 /// 題目和選項；提醒裡放不下的，到工作頁選。
 fn questions(s: &mut Scene, (x, top): (f32, f32), id: &String, one: &Approval, data: &Data) -> f32 {
     const OPTION: f32 = 36.0;
+    /// 選項左緣到字：留白、圓點或勾選框，和它們之間。
+    const INDENT: f32 = 12.0 + TICK + 10.0;
     let w = s.w - 2.0 * x;
     let none = Picks::new();
     let picks = data.touch.picks.get(id).unwrap_or(&none);
@@ -71,34 +75,55 @@ fn questions(s: &mut Scene, (x, top): (f32, f32), id: &String, one: &Approval, d
         }
         for (n, option) in asked.options.iter().enumerate() {
             let chosen = picks.get(q).is_some_and(|mine| mine.contains(&n));
-            let beside =
-                !(option.label.contains('\n') || option.about.contains('\n')) && text_width(&option.label, 14.0) + text_width(&option.about, 13.0) + 40.0 <= w;
+            let beside = !(option.label.contains('\n') || option.about.contains('\n'))
+                && text_width(&option.label, 14.0) + text_width(&option.about, 13.0) + INDENT + 26.0 <= w;
             let wrapped = |text: &str, size| match text {
                 text if beside => vec![text.to_string()],
-                text => text.split('\n').flat_map(|part| parts::lines(part, size, w - 28.0, usize::MAX)).collect(),
+                text => text.split('\n').flat_map(|part| parts::lines(part, size, w - INDENT - 14.0, usize::MAX)).collect(),
             };
             let (labels, abouts) = (wrapped(&option.label, 14.0), wrapped(&option.about, 13.0));
             let at = rect(x, y, w, if beside { OPTION } else { (labels.len() + abouts.len()) as f32 * LINE + 16.0 });
-            let (back, ink, soft) = if chosen { (Ink::Primary, Ink::OnPrimary, Ink::OnPrimary) } else { (Ink::Button, Ink::Text, Ink::Dim) };
-            s.items.push(Item::Fill { at, radius: INNER_ROUND, ink: back });
+            // 實色只留給「送出」；選中的底色比較亮，說明用淡色會看不清楚
+            let soft = if chosen { Ink::Text } else { Ink::Dim };
+            s.items.push(Item::Fill { at, radius: INNER_ROUND, ink: if chosen { Ink::Thumb } else { Ink::Button } });
+            tick(s, (x + 12.0, y + (OPTION - TICK) / 2.0), asked.several, chosen);
+            let left = x + INDENT;
             if beside {
                 let used = text_width(&option.label, 14.0) + 12.0;
-                s.text(rect(x + 14.0, y, used, OPTION), &option.label, 14.0, true, ink, Align::Left);
-                s.text(rect(x + 14.0 + used, y, w - used - 28.0, OPTION), &option.about, 13.0, false, soft, Align::Right);
+                s.text(rect(left, y, used, OPTION), &option.label, 14.0, true, Ink::Text, Align::Left);
+                s.text(rect(left + used, y, w - INDENT - used - 14.0, OPTION), &option.about, 13.0, false, soft, Align::Right);
             } else {
                 // 說明放不下一行就全部寫出來，看不到後半就選會選錯
-                let texts = labels.into_iter().map(|line| (line, 14.0, true, ink)).chain(abouts.into_iter().map(|line| (line, 13.0, false, soft)));
+                let texts = labels.into_iter().map(|line| (line, 14.0, true, Ink::Text)).chain(abouts.into_iter().map(|line| (line, 13.0, false, soft)));
                 for (row, (line, size, bold, ink)) in texts.enumerate() {
-                    s.text(rect(x + 14.0, y + 8.0 + row as f32 * LINE, w - 28.0, LINE), line, size, bold, ink, Align::Left);
+                    s.text(rect(left, y + 8.0 + row as f32 * LINE, w - INDENT - 14.0, LINE), line, size, bold, ink, Align::Left);
                 }
             }
             s.buttons.push((at, Action::Pick(id.clone(), q, n)));
             y += at.h + 6.0;
         }
-        y += 10.0;
+        y += 18.0;
     }
     answers(s, rect(x, y, w, BUTTON), id, one, data);
     y + BUTTON + 16.0
+}
+
+/// 選項前面的記號：只能選一個的是圓的，能選好幾個的是方的。
+fn tick(s: &mut Scene, (x, y): (f32, f32), several: bool, chosen: bool) {
+    let at = rect(x, y, TICK, TICK);
+    match (several, chosen) {
+        (false, _) => {
+            s.items.push(Item::Ring { at, width: 1.5, part: 1.0, ink: if chosen { Ink::Text } else { Ink::Soft } });
+            if chosen {
+                s.items.push(Item::Fill { at: rect(x + 4.0, y + 4.0, TICK - 8.0, TICK - 8.0), radius: TICK / 2.0 - 4.0, ink: Ink::Text });
+            }
+        }
+        (true, false) => s.items.push(Item::Fill { at, radius: 4.0, ink: Ink::Off }),
+        (true, true) => {
+            s.items.push(Item::Fill { at, radius: 4.0, ink: Ink::Primary });
+            s.text(at, "✓", 12.0, true, Ink::OnPrimary, Align::Center);
+        }
+    }
 }
 
 /// 按鈕那一列；按過之後改成顯示進度。
@@ -120,13 +145,16 @@ fn answers(s: &mut Scene, row: Rect, id: &String, one: &Approval, data: &Data) {
     let always = one.always.as_ref().map_or_else(|| t!("永遠允許"), |always| always.label.clone());
     match data.touch.answers.get(id) {
         Some(Stage::Holding(_)) => {
-            status(s, None, t!("即將{what}", what = always));
-            s.timer = Some((rect(x, y + h - 3.0, w - 100.0, 3.0), Countdown::Hold));
-            right(s, t!("取消"), Action::Undo(id.clone()));
+            // 「取消」蓋住剛按的位置，要反悔時不必移動滑鼠
+            let covered = (wide(&t!("允許一次")) + 8.0 + wide(&always)).min(w * 0.55);
+            button(s, rect(x, y, covered, h), &(t!("取消"), Look::Button, Action::Undo(id.clone())));
+            let (left, room) = (x + covered + 16.0, w - covered - 16.0);
+            s.text(rect(left, y, room, h - 4.0), t!("{n} 秒後{what}", n = data.touch.hold, what = always), 14.0, true, Ink::Text, Align::Left);
+            s.timer = Some((rect(left, y + h - 3.0, room, 3.0), Countdown::Hold));
         }
         Some(Stage::Sending(_)) => status(s, Some(Mark::Busy), t!("送出中")),
         Some(Stage::Done(Choice::Once)) => status(s, Some(Mark::Done), t!("已允許這一次")),
-        Some(Stage::Done(Choice::Always)) => status(s, Some(Mark::Done), t!("已允許，規則也加上了")),
+        Some(Stage::Done(Choice::Always)) => status(s, Some(Mark::Done), t!("已允許，規則也送出了")),
         Some(Stage::Done(Choice::Deny)) => status(s, Some(Mark::Done), t!("已拒絕")),
         Some(Stage::Done(Choice::Picked)) => status(s, Some(Mark::Done), t!("已回答")),
         None => {
@@ -447,17 +475,42 @@ mod tests {
     #[test]
     fn an_answer_can_be_taken_back_until_it_is_sent() {
         let mut data = ask("make x");
+        data.touch.hold = 3;
+        let pressed = show(&data);
+        let place = |s: &Scene, action: &Action| s.buttons.iter().find(|(_, a)| a == action).unwrap().0;
         let mut stage = |stage| {
             data.touch.answers.insert("r1".into(), stage);
             show(&data)
         };
         let (held, work) = stage(Stage::Holding(Choice::Always));
-        assert!(says(&held, "即將永遠允許") && [&held, &work].iter().all(|s| s.timer.unwrap().1 == Countdown::Hold));
+        assert!(says(&held, "3 秒後永遠允許") && [&held, &work].iter().all(|s| s.timer.unwrap().1 == Countdown::Hold));
         assert_eq!(actions(&held), [&Action::Undo("r1".into()), &Action::Dismiss]);
+        for (before, now) in [(&pressed.0, &held), (&pressed.1, &work)] {
+            let (was, undo) = (place(before, &Action::Answer("r1".into(), Choice::Always)), place(now, &Action::Undo("r1".into())));
+            assert!(undo.contains(was.x + 1.0, was.y + 1.0) && undo.contains(was.x + was.w - 1.0, was.y + was.h - 1.0), "滑鼠不動就能取消");
+        }
         for (after, words) in [(Stage::Sending(Choice::Once), "送出中"), (Stage::Done(Choice::Deny), "已拒絕")] {
             let (s, _) = stage(after);
             assert!(says(&s, words) && actions(&s) == [&Action::Dismiss] && s.h == held.h, "高度不變，畫面才不會跳");
         }
+    }
+
+    #[test]
+    fn only_send_is_solid() {
+        let mut data = ask("x");
+        let question = |several| crate::approvals::Question {
+            question: "哪一個？".into(),
+            options: (0..3).map(|n| crate::approvals::Answer { label: format!("{n}"), about: String::new() }).collect(),
+            several,
+        };
+        data.sessions.approvals.requests.get_mut("r1").unwrap().questions = vec![question(false), question(true)];
+        data.touch.picks.insert("r1".into(), vec![vec![1], vec![0, 2]]);
+        let page = panel(Page::Work, &data, &CLOCK, f32::MAX);
+        inside(&page);
+        let solid: Vec<_> = page.items.iter().filter_map(|i| if let Item::Fill { at, ink: Ink::Primary, .. } = i { Some(*at) } else { None }).collect();
+        assert_eq!(solid.iter().filter(|at| at.w > TICK).count(), 1, "選中的項目不能和「送出」一樣");
+        assert_eq!(solid.iter().filter(|at| at.w == TICK).count(), 2, "能選好幾個的打勾");
+        assert_eq!(page.items.iter().filter(|i| matches!(i, Item::Ring { at, .. } if at.w == TICK)).count(), 3, "只能選一個的是圓的");
     }
 
     #[test]

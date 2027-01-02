@@ -27,6 +27,10 @@ class ReadFailed(Exception):
         self.brief = brief or text
 
 
+class NoLimits(ReadFailed):
+    """問到了，但這個帳號沒有能顯示的額度；不能拿以前的數字代替。"""
+
+
 def _number(value: object) -> int | float | None:
     if value is None:
         return None

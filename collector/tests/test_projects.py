@@ -128,7 +128,7 @@ if sys.argv[1] == '-lic': subprocess.run(['sh', '-c', sys.argv[2]])""")
         second, third = {"id": "claude-2", "folder": "/w/my claude"}, {"id": "agy-2", "tool": "agy", "folder": "/w/a/.gemini"}
         accounts = [{**entry, **one} for one in ({"id": "claude"}, second, third)]
         store.accounts_file().write_text(json.dumps({"accounts": accounts}))
-        self.assertEqual(launch.command("claude"), "claude")
+        self.assertEqual(launch.command("claude").rpartition("; ")[2], "claude")
         self.assertEqual(launch.command("claude-2", "s"), "CLAUDE_CONFIG_DIR='/w/my claude' claude --resume s")
         self.assertEqual(launch.command("agy-2", "s"), "HOME=/w/a agy --conversation s")
         self.script("real", "import os, sys\nprint(os.environ['CLAUDE_CONFIG_DIR'], *sys.argv[1:])")

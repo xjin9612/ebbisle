@@ -22,6 +22,8 @@ const URGENT: i64 = 3600;
 #[serde(rename_all = "lowercase")]
 pub enum State {
     Waiting,
+    /// 出錯停下來了，例如額度用完。
+    Failed,
     Running,
     Done,
     #[serde(other)]
@@ -36,6 +38,9 @@ pub struct Session {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     pub state: State,
+    /// 為什麼出錯，是工具給的代號；有的工具沒有說。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failure: Option<String>,
     pub since: i64,
     pub turn_started: i64,
     /// 最後一次有動靜的時間。
@@ -93,6 +98,18 @@ impl Session {
         self.state == State::Waiting && now - self.since < URGENT
     }
 
+    fn why(&self) -> String {
+        match self.failure.as_deref().unwrap_or_default() {
+            "rate_limit" => t!("額度用完或請求太多"),
+            "authentication_failed" | "oauth_org_not_allowed" | "cloud_credential_error" => t!("登入失效"),
+            "account_on_hold" | "billing_error" => t!("帳單有問題"),
+            "server_error" => t!("伺服器出錯"),
+            "model_not_found" => t!("找不到模型"),
+            "max_output_tokens" => t!("回答太長"),
+            _ => t!("原因要到終端機看"),
+        }
+    }
+
     pub fn detail(&self, now: i64) -> String {
         // 名稱當標題時，專案寫在這裡
         let name = match &self.name {
@@ -101,6 +118,7 @@ impl Session {
         };
         match self.state {
             State::Waiting => t!("{name}，已等 {span}", name = name, span = span(now - self.since)),
+            State::Failed => t!("{name}，{why}", name = name, why = self.why()),
             State::Running => t!("{name}，跑了 {span}", name = name, span = span(now - self.turn_started)),
             State::Done | State::Idle => t!("{name}，花了 {span}", name = name, span = span(self.since - self.turn_started)),
         }
@@ -108,7 +126,7 @@ impl Session {
 }
 
 impl Sessions {
-    /// 要顯示的工作：等你的排最前面，再來是執行中、剛做完。
+    /// 要顯示的工作：等你的排最前面，再來是出錯的、執行中、剛做完。
     pub fn shown(&self, now: i64) -> Vec<&Session> {
         self.listed(now).into_iter().map(|(_, s)| s).collect()
     }
@@ -121,7 +139,7 @@ impl Sessions {
             .filter(|(_, s)| match s.state {
                 State::Waiting => now - s.since < STILL_WAITING,
                 State::Running => now - s.since.max(s.seen) < LOST,
-                State::Done => now - s.since < KEEP_DONE,
+                State::Failed | State::Done => now - s.since < KEEP_DONE,
                 State::Idle => false,
             })
             .collect();
@@ -154,7 +172,7 @@ impl Sessions {
         self.approvals.listed(now).iter().any(|(_, one)| one.session == key)
     }
 
-    /// 和上次比，多了哪些要核准的，以及哪些工作剛變成「等你」或「做完」。
+    /// 和上次比，多了哪些要核准的，以及哪些工作剛變成「等你」「出錯」或「做完」。
     pub fn alerts(&self, before: &Sessions, wanted: Alerts, now: i64) -> Vec<Alert> {
         let new = self.approvals.listed(now).into_iter().filter(|(id, _)| wanted.waiting && !before.approvals.requests.contains_key(*id));
         let asked = new.map(|(id, one)| Alert { title: one.title(), body: self.name_of(one).into(), about: Some(About::Approval(id.clone())), mood: None });
@@ -170,11 +188,13 @@ impl Sessions {
                 }
                 let title = match s.state {
                     State::Waiting if wanted.waiting && !self.asks(key, now) => t!("{tool} 在等你回覆", tool = s.tool_name()),
+                    State::Failed if wanted.waiting => t!("{tool} 出錯停下來了", tool = s.tool_name()),
                     State::Done if wanted.done && s.since - s.turn_started >= WORTH_TELLING => t!("{tool} 做完了", tool = s.tool_name()),
                     _ => return None,
                 };
                 let time = match s.state {
                     State::Waiting => t!("已等 {span}", span = span(now - s.since)),
+                    State::Failed => s.why(),
                     _ => t!("花了 {span}", span = span(s.since - s.turn_started)),
                 };
                 let body = if s.label().is_empty() { time } else { t!("{place}，{time}", place = s.place(), time = time) };
@@ -204,6 +224,7 @@ pub mod tests {
             project: project.into(),
             name: None,
             state,
+            failure: None,
             since: now - since,
             turn_started: now - started,
             seen: now - since,
@@ -242,6 +263,26 @@ pub mod tests {
         let mut quick = Sessions::default();
         quick.sessions.insert("x".into(), Session { state: State::Done, since: now, turn_started: now - 5, ..s.sessions["agy:1"].clone() });
         assert!(quick.alerts(&Sessions::default(), Alerts::default(), now).is_empty());
+    }
+
+    #[test]
+    fn a_failed_turn_says_why() {
+        let now = 10_000;
+        let mut s = sample(now);
+        let one = s.sessions.get_mut("claude:1").unwrap();
+        (one.state, one.failure, one.turn_started) = (State::Failed, Some("rate_limit".into()), now - 245);
+        let alerts = s.alerts(&Sessions::default(), Alerts { done: false, ..Default::default() }, now);
+        assert_eq!(
+            alerts.iter().map(|a| (a.title.as_str(), a.body.as_str())).collect::<Vec<_>>(),
+            [("Claude Code 出錯停下來了", "用量收集器，額度用完或請求太多")]
+        );
+        assert!(s.still_true(&alerts[0]) && !s.needs_you(now), "沒有問題可以回答");
+        assert!(s.alerts(&Sessions::default(), Alerts { waiting: false, done: false, low: 20 }, now).is_empty());
+        let shown: Vec<_> = s.shown(now).iter().map(|s| s.detail(now)).collect();
+        assert_eq!(shown[..2], ["Claude Code，額度用完或請求太多", "Codex，跑了 12 分鐘"]);
+        assert_eq!(s.shown(now + KEEP_DONE).len(), 1, "過一小時就不列");
+        s.sessions.get_mut("claude:1").unwrap().failure = Some("something_new".into());
+        assert_eq!(s.shown(now)[0].detail(now), "Claude Code，原因要到終端機看");
     }
 
     /// `sample` 裡在等你的那個，等的是一個指令。

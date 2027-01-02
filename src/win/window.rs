@@ -57,6 +57,8 @@ thread_local! {
     static APP: RefCell<Option<App>> = const { RefCell::new(None) };
     static REPORTS: RefCell<Option<mpsc::Receiver<Report>>> = const { RefCell::new(None) };
     static REPLACING: Cell<bool> = const { Cell::new(false) };
+    /// 移除了，關掉視窗後說一聲：要不要連設定和紀錄一起刪，和 WSL 裡沒有清掉的。
+    static GOODBYE: RefCell<Option<(bool, Vec<String>)>> = const { RefCell::new(None) };
     static TASKBAR_CREATED: u32 = unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) };
 }
 
@@ -111,6 +113,12 @@ pub fn run() -> Result<()> {
             APP.set(None);
             let _ = CloseHandle(only);
             update::hand_over();
+        }
+        if let Some((purge, left)) = GOODBYE.take() {
+            APP.set(None);
+            say_goodbye(purge, left);
+            // 其他執行緒還在查用量，會再寫檔案
+            std::process::exit(0);
         }
         Ok(())
     }
@@ -329,8 +337,61 @@ fn with_app(action: impl FnOnce(&mut App)) {
     });
 }
 
-fn take_reports() {
-    with_app(|app| REPORTS.with_borrow(|reports| reports.iter().flat_map(|r| r.try_iter()).for_each(|r| app.report(r))));
+fn take_reports(hwnd: HWND) {
+    let mut removed = None;
+    with_app(|app| {
+        REPORTS.with_borrow(|reports| {
+            for report in reports.iter().flat_map(|r| r.try_iter()) {
+                if let Report::Removed(purge, done) = &report {
+                    removed = Some((*purge, done.clone()));
+                }
+                app.report(report);
+            }
+        });
+    });
+    if let Some((purge, done)) = removed {
+        finish_uninstall(hwnd, purge, done);
+    }
+}
+
+/// 說明會拿掉什麼，使用者選了才移除。
+fn uninstall() {
+    let question = t!(
+        "移除 ebbisle？\n\n會拿掉加在 Claude Code、Codex、Antigravity 設定檔裡的內容、WSL 裡的程式和開機啟動。\n\n設定、帳號、用量紀錄，和匯入的寵物與食物圖要一起刪除嗎？\n\n是：一起刪除\n否：留著，重裝後接著用\n取消：不移除"
+    );
+    if let Some(purge) = desktop::choose(&question) {
+        with_app(|app| app.uninstall(purge));
+    }
+}
+
+/// WSL 裡的處理完了，接著是 Windows 這邊。
+fn finish_uninstall(hwnd: HWND, purge: bool, done: std::result::Result<Vec<String>, String>) {
+    let left = match done {
+        Ok(left) => left,
+        Err(why) => {
+            let anyway = t!("WSL 裡的沒有移除：\n{why}\n\n修好再試一次比較好。要先只移除 Windows 這邊嗎？加在 AI 工具設定檔裡的內容可能還留著。", why = why);
+            if !desktop::consent(&anyway) {
+                return;
+            }
+            Vec::new()
+        }
+    };
+    let stuck = (!desktop::remove_autostart()).then(|| t!("開機啟動沒有拿掉，請到 Windows 的「設定」→「應用程式」→「啟動」關掉 ebbisle。"));
+    GOODBYE.set(Some((purge, left.into_iter().chain(stuck).collect())));
+    quit(hwnd);
+}
+
+/// 視窗關了才刪設定和紀錄，占著的檔案才放開了。
+fn say_goodbye(purge: bool, left: Vec<String>) {
+    let mut said = vec![t!("ebbisle 移除了。")];
+    said.extend(left);
+    if let Some(folder) = purge.then(files::forget).flatten() {
+        said.push(t!("{folder} 還在，裡面有不是小島放的檔案，或是沒有權限刪除。", folder = folder.display()));
+    }
+    if let Some(exe) = update::usual_path() {
+        said.push(t!("按「確定」後，就可以刪除 {exe}。", exe = exe.display()));
+    }
+    desktop::inform(&said.join("\n\n"));
 }
 
 fn open_menu(hwnd: HWND) {
@@ -451,6 +512,7 @@ fn quit(hwnd: HWND) {
 fn ask_then_do(hwnd: HWND, action: Action) {
     match action {
         Action::Quit => quit(hwnd),
+        Action::Uninstall => uninstall(),
         Action::ImportPet => import_pet(),
         Action::OpenPets => tell_trouble(pets::open_folder()),
         Action::AddAccount(tool) => {
@@ -503,7 +565,7 @@ unsafe extern "system" fn handle(hwnd: HWND, message: u32, wparam: WPARAM, lpara
     match message {
         WM_TIMER if wparam.0 == FRAMES => with_app(App::frame),
         WM_TIMER => with_app(App::tick),
-        WM_REPORT => take_reports(),
+        WM_REPORT => take_reports(hwnd),
         WM_TRAY if matches!(lparam.0 as u32 & 0xFFFF, WM_RBUTTONUP | WM_CONTEXTMENU | WM_LBUTTONUP) => {
             // 隱藏時按左鍵就是要叫回來
             let mut back = false;

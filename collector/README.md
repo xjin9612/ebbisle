@@ -4,7 +4,7 @@
 
 ## 使用
 
-用小島的「安裝」，或照[說明](../README.zh-TW.md#安裝)手動安裝，然後：
+用小島的「安裝」，或照下面[手動安裝](#手動安裝)，然後：
 
 ```bash
 cd ~/.local/share/ebbisle
@@ -15,6 +15,14 @@ python3 -m ebbisle
 - `--only codex`：只查一家，可重複
 
 結果和歷史紀錄放在 `~/.local/state/ebbisle/`。
+
+### 手動安裝
+
+在解壓縮的資料夾開 PowerShell，執行：
+
+```powershell
+wsl sh -c "python3 collector/ebbisle/install.py ~/.local/share/ebbisle collector && cd ~/.local/share/ebbisle && python3 -m ebbisle"
+```
 
 ## 設定
 
@@ -34,7 +42,21 @@ python3 -m ebbisle setup
 
 有帳號該設定卻沒有設定好時，結束代碼是 3，其他帳號照常設定。
 
-移除：`python3 -m ebbisle setup --remove`。資料夾搬家後要重新執行一次 setup，再到 Codex 執行 `/hooks` 重新信任。
+資料夾搬家後要重新執行一次 setup，再到 Codex 執行 `/hooks` 重新信任。收集器不在時，hook 什麼都不做就結束，不會擋住 AI 工具；原本的 statusline 照常顯示。
+
+在 shell 的設定檔裡用 `CLAUDE_CONFIG_DIR` 或 `CODEX_HOME` 換過資料夾時，setup 會問登入 shell，改寫到那裡，並記在 `~/.local/state/ebbisle/homes.json`。之後又換的話，再執行一次 setup；小島的「檢查」頁也會提醒。舊資料夾裡的 hook 留著，移除 ebbisle 時一起拿掉。
+
+## 移除
+
+```bash
+python3 -m ebbisle uninstall           # 拿掉 hook 和 statusline，再刪收集器
+python3 -m ebbisle uninstall --purge   # 連設定、帳號和紀錄一起刪
+python3 -m ebbisle setup --remove      # 只拿掉 hook 和 statusline
+```
+
+- 有設定檔改不了時，收集器和紀錄都不刪，結束代碼是 3；其他帳號的 hook 已經拿掉了，修好再試一次就好。找不到帳號的資料夾時（例如磁碟沒有掛載）照樣移除，並說明那裡的 hook 還留著；掛載後自己刪掉設定檔裡有 `ebbisle` 的項目。
+- 不包含 Windows 那邊的 `%LOCALAPPDATA%\ebbisle` 和開機啟動，小島的「移除」才會一起處理。
+- 你加在收集器資料夾裡的檔案，和你改過的檔案會留著。用 `EBBISLE_HOME` 指定的狀態資料夾也不刪。
 
 ## 帳號與工具位置
 
@@ -44,9 +66,10 @@ python3 -m ebbisle setup
 python3 -m ebbisle accounts                # 列出
 python3 -m ebbisle accounts add claude "Claude 工作" --folder ~/.claude-work
 python3 -m ebbisle accounts add codex "Codex Windows" --where windows
-python3 -m ebbisle accounts remove claude-2
 python3 -m ebbisle setup                   # 新增後執行一次，設定 hook
 ```
+
+要移除時，用列出的 id 執行 `python3 -m ebbisle accounts remove <id>`。
 
 每個帳號要有自己的設定資料夾，並先登入一次：
 
@@ -57,12 +80,12 @@ python3 -m ebbisle setup                   # 新增後執行一次，設定 hook
 | Antigravity | `HOME=~/agy-work agy`，`--folder` 填 `~/agy-work/.gemini` |
 
 - 平常也要用同樣的寫法開啟，用量才會算在那個帳號。
-- `--folder` 省略就用預設的資料夾；也可以填 `C:\Users\...`，要加引號。
+- `--folder` 省略就用預設的資料夾；也可以填 `C:\Users\...`，要加引號。工具裝在 Windows 時一定要加 `--where windows`，只填 Windows 的路徑仍會用 WSL 裡的工具。
 - `--desktop`：Claude 桌面版登入的是這個帳號，只有 Claude 能用。沒有指定時，唯一的 Claude 帳號就是它。移除它之後，桌面版的用量不會算到其他現有的帳號；要改成別的帳號，移除那個帳號，再加上 `--desktop` 重新加入。
 - 工具在 Windows 時，hook 會呼叫 `wsl.exe`，WSL 沒開就會被叫醒。
 - Windows 的 Claude Code 原本就有 statusline 時不會改它，那個帳號只有工作狀態，沒有終端機的用量。
 
-- 移除帳號時會先拿掉它的 hook。設定檔讀寫失敗就不移除，修好再試一次。
+- 移除帳號時會先拿掉它的 hook。設定檔讀寫失敗就不移除，修好再試一次。找不到它的資料夾時（例如磁碟沒有掛載）仍會移除，並說明那裡的 hook 還留著。
 - 移除過的 id 不會再給別的帳號用，新帳號才不會接到舊的用量和對話。已經開著的工具還留著它的 hook，收集器會略過；正在等的詢問改到終端機回答。
 - 第二個 Antigravity 帳號要換掉 `HOME` 才能用，所以它的 hook 用 `--state` 寫明狀態存在哪裡。
 

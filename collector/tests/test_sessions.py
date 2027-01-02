@@ -33,6 +33,25 @@ class SessionTest(SessionBox):
             self.send(tool, "Interrupt", 120)
             self.assertEqual(self.state()[f"{tool}:s"]["state"], "idle")
 
+    def test_a_turn_that_failed_is_not_waiting_or_done(self):
+        """沒有問題可以回答，也沒有做完。"""
+        self.send("claude", "UserPromptSubmit", 100)
+        self.send("claude", "StopFailure", 110, error="rate_limit", error_details="429 secret", last_assistant_message="secret")
+        self.send("claude", "PostToolUse", 111)
+        failed = self.state()["claude:s"]
+        self.assertEqual((failed["state"], failed["since"], failed["failure"]), ("failed", 110, "rate_limit"))
+        self.assertNotIn("secret", json.dumps(failed))
+        self.send("claude", "UserPromptSubmit", 200)
+        again = self.state()["claude:s"]
+        self.assertEqual((again["state"], again["turn_started"], again.get("failure")), ("running", 200, None))
+        self.send("claude", "StopFailure", 210, error="something new")
+        self.assertEqual((self.state()["claude:s"]["state"], self.state()["claude:s"].get("failure")), ("failed", None))
+        for reason, state in (("ERROR", "failed"), ("NO_TOOL_CALL", "done"), ("USER_CANCELED", "idle")):
+            self.send("agy", "PreInvocation", 100)
+            self.send("agy", "Stop", 120, fullyIdle=True, terminationReason=reason, error="secret")
+            self.assertEqual(self.state()["agy:s"]["state"], state)
+            self.assertNotIn("failure", self.state()["agy:s"])
+
     def test_a_failed_tool_means_it_goes_on(self):
         self.send("claude", "Notification", 100, notification_type="permission_prompt")
         self.send("claude", "PostToolUseFailure", 110)
@@ -95,8 +114,9 @@ class SessionTest(SessionBox):
         self.assertEqual({key: one["name"] for key, one in self.state().items()}, {"claude:s": "改名了"})
 
         (self.home / ".codex").mkdir()
-        index = [{"id": "s", "thread_name": "舊"}, {"id": "s", "thread_name": "新"}, {"id": "other", "thread_name": "別人"}]
-        (self.home / ".codex/session_index.jsonl").write_text("\n".join(json.dumps(row) for row in index))
+        index = [{"id": "s", "thread_name": "舊"}, {"id": "s", "thread_name": "新"}, {"id": "other", "thread_name": "接續 s 的"}]
+        half = '\n{"id": "s", "thread_na'  # 正在寫的
+        (self.home / ".codex/session_index.jsonl").write_text("\n".join(json.dumps(row) for row in index) + half)
         self.send("codex", "UserPromptSubmit", 100)
         self.assertEqual(self.state()["codex:s"]["name"], "新")
 

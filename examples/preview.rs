@@ -1,12 +1,15 @@
 //! 把各種狀態畫成一張 SVG，不用 Windows 也能看版面：cargo run --example preview -- [語言] > preview.svg
+//!
+//! 後面再加 `demo`，改成一行一行印出 `tools/demo.py` 要的場景。
 
 use ebbisle::accounts::Account;
 use ebbisle::alerts::{Alert, Said};
+use ebbisle::approvals::{Choice, Stage};
 use ebbisle::checkup::Check;
 use ebbisle::clock::Clock;
 use ebbisle::launch::{Launchpad, Shortcut};
-use ebbisle::scene::{self, Align, Data, Ink, Item, Page, Scene, Section, TOPICS};
-use ebbisle::sessions::Sessions;
+use ebbisle::scene::{self, Action, Align, Data, Ink, Item, Mark, Page, Scene, Section, TOPICS};
+use ebbisle::sessions::{Sessions, State};
 use ebbisle::settings::{Pill, Theme};
 use ebbisle::setup::Setup;
 use ebbisle::system::{Linux, Machine, System, Wsl};
@@ -23,20 +26,50 @@ struct Sample {
 }
 
 const COLUMN: f32 = 530.0;
+/// 示範資料是中文的；收集器和使用者取的名稱不經過 `t!`，英文版在這裡換掉。
+const ENGLISH: [(&str, &str); 19] = [
+    ("Claude／GPT", "Claude/GPT"),
+    ("5 小時", "5-hour"),
+    ("每週", "Weekly"),
+    ("重構登入流程", "Rework login"),
+    ("匯出格式的比較", "Compare export formats"),
+    ("元件庫（D:）", "ui-kit (D:)"),
+    ("元件庫", "ui-kit"),
+    ("官網", "website"),
+    ("補測試", "Add tests"),
+    ("Claude 工作", "Claude work"),
+    ("測試站", "Staging"),
+    ("跑測試", "Run tests"),
+    ("執行指令", "run a command"),
+    ("修改檔案", "edit a file"),
+    ("永遠允許", "Always allow"),
+    ("（存到這個專案，只給你用）", " (saved in this project, only for you)"),
+    ("這次對話都允許", "Allow this session"),
+    ("自動接受修改檔案（到這次對話結束）", "Accept file edits automatically (until this session ends)"),
+    ("、", ", "),
+];
+
+fn in_language(text: &str) -> String {
+    let english = std::env::args().nth(1).as_deref() == Some("en");
+    ENGLISH.iter().filter(|_| english).fold(text.into(), |text, (from, to)| text.replace(from, to))
+}
 
 fn main() {
     ebbisle::i18n::set(std::env::args().nth(1).as_deref());
     let clock = Clock { now: 1_798_179_600, offset: 8 * 3600 };
-    let sample: Sample = serde_json::from_str(include_str!("sample.json")).unwrap();
+    let sample: Sample = serde_json::from_str(&in_language(include_str!("sample.json"))).unwrap();
     let mut alerts: Vec<Alert> = Said::default().check(&sample.usage, 20, &clock);
     alerts.extend(sample.sessions.alerts(&Sessions::default(), Default::default(), clock.now));
     let machine = Machine { cpu: 12.0, memory: 56.0, gpu: Some(6.0), ports: Vec::new() };
     let system = System { machine: Some(machine), wsl: Wsl::On(sample.linux) };
     let mut data =
         Data { usage: sample.usage, sessions: sample.sessions, system, accounts: sample.accounts, launchpad: sample.launchpad, ..Default::default() };
-    data.settings.shortcuts = ["VS Code", "測試站", "跑測試"].map(|name| Shortcut { name: name.into(), ..Default::default() }).into();
+    data.settings.shortcuts = ["VS Code", "測試站", "跑測試"].map(|name| Shortcut { name: in_language(name), ..Default::default() }).into();
     let mut asking = data.clone();
-    asking.sessions.approvals = serde_json::from_str(include_str!("requests.json")).unwrap();
+    asking.sessions.approvals = serde_json::from_str(&in_language(include_str!("requests.json"))).unwrap();
+    if std::env::args().nth(2).as_deref() == Some("demo") {
+        return demo(data, asking, &clock);
+    }
     data.settings.away.command = Some("my-notify".into());
     let page = |page| scene::panel(page, &data, &clock, f32::MAX);
     let mut small = vec![scene::line(&data, clock.now), scene::waiting(&asking.sessions, clock.now)];
@@ -111,6 +144,43 @@ fn main() {
     println!("</svg>");
 }
 
+/// 每個場景兩行：名稱、大小和游標要去的地方，再來是它的 SVG，不含小島的底色。
+fn demo(mut data: Data, mut asking: Data, clock: &Clock) {
+    asking.sessions.approvals.requests.retain(|id, _| id == "r1");
+    let [alert] = &asking.sessions.alerts(&data.sessions, Default::default(), clock.now)[..] else { panic!("只問一件事") };
+    let ask = scene::toast(alert, &asking, clock.now, f32::MAX);
+    asking.touch.answers.insert("r1".into(), Stage::Done(Choice::Once));
+    let allowed = scene::toast(alert, &asking, clock.now, f32::MAX);
+    for one in data.sessions.sessions.values_mut().filter(|one| one.state == State::Waiting) {
+        one.state = State::Running;
+    }
+    let page = |page| scene::panel(page, &data, clock, f32::MAX);
+    let scenes = [
+        ("line", scene::line(&data, clock.now)),
+        ("ask", ask),
+        ("allowed", allowed),
+        ("usage", page(Page::Usage)),
+        ("work", page(Page::Work)),
+        ("launch", page(Page::Launch)),
+        ("trend", page(Page::Trend)),
+    ];
+    for (name, s) in scenes {
+        let place =
+            |wanted: &dyn Fn(&Action) -> bool| s.buttons.iter().find(|(_, action)| wanted(action)).map(|(at, _)| [at.x + at.w / 2.0, at.y + at.h / 2.0]);
+        let to = serde_json::json!({
+            "allow": place(&|a| matches!(a, Action::Answer(_, Choice::Once))),
+            "work": place(&|a| *a == Action::Open(Page::Work)),
+            "launch": place(&|a| *a == Action::Open(Page::Launch)),
+            "trend": place(&|a| *a == Action::Open(Page::Trend)),
+        });
+        let glass = Theme::Dark.ink(Ink::Glass);
+        println!("{}", serde_json::json!({"name": name, "w": s.w, "h": s.h, "radius": s.radius, "glass": [glass.0, glass.1], "to": to}));
+        print!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{}" height="{}">"#, s.w, s.h);
+        draw_items(&s, Theme::Dark, 0.0, 0.0);
+        println!("</svg>");
+    }
+}
+
 fn css(theme: Theme, ink: Ink) -> String {
     let c = theme.ink(ink);
     format!("rgba({},{},{},{})", c.0 >> 16 & 255, c.0 >> 8 & 255, c.0 & 255, c.1)
@@ -129,8 +199,14 @@ fn cut(text: &str, size: f32, width: f32) -> String {
 }
 
 fn draw(s: &Scene, theme: Theme, x: f32, y: f32) {
+    println!(r##"<g transform="translate({x} {y})"><rect width="{}" height="{}" rx="{}" fill="{}"/>"##, s.w, s.h, s.radius, css(theme, Ink::Glass));
+    draw_items(s, theme, x, y);
+    println!("</g>");
+}
+
+/// `x`、`y` 只用來取不會重複的名稱。
+fn draw_items(s: &Scene, theme: Theme, x: f32, y: f32) {
     let color = |ink| css(theme, ink);
-    println!(r##"<g transform="translate({x} {y})"><rect width="{}" height="{}" rx="{}" fill="{}"/>"##, s.w, s.h, s.radius, color(Ink::Glass));
     if let Some(at) = s.tab {
         println!(r#"<rect x="{}" y="{}" width="{}" height="{}" rx="8" fill="{}"/>"#, at.x, at.y, at.w, at.h, color(Ink::Chosen));
     }
@@ -196,5 +272,12 @@ fn draw(s: &Scene, theme: Theme, x: f32, y: f32) {
             }
         }
     }
-    println!("{}</g>", if s.clip.is_some() { "</g>" } else { "" });
+    if s.clip.is_some() {
+        println!("</g>");
+    }
+    if let Some((at, Mark::Done)) = s.mark {
+        let (x, y, size) = (at.x, at.y, at.w / 20.0);
+        let points = [(4.0, 10.5), (8.5, 15.0), (16.0, 6.0)].map(|(a, b)| format!("{},{}", x + a * size, y + b * size)).join(" ");
+        println!(r#"<polyline points="{points}" fill="none" stroke="{}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#, color(Ink::Text));
+    }
 }

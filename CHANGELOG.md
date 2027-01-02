@@ -24,9 +24,9 @@ First release.
 - Launch page: continue the last session of a recent project in WSL or a Windows folder, start a new one in a new terminal tab, and run your own shortcuts
 
 ### Alerts
-- When a limit is nearly used up or has reset, when a weekly limit is about to go to waste, and when an agent needs you or is done
+- When a limit is nearly used up or has reset, when a weekly limit is about to go to waste, and when an agent needs you, stops with an error or is done
 - They can go to a command of your choice while you are away
-- Do not disturb: until you turn it off, or at set hours every day. What you missed is listed together when it ends
+- Do not disturb: until you turn it off, or at set hours every day. What you missed is listed together when it ends, what needs you first
 
 ### Island
 - Dark glass, light glass, liquid glass and solid black; a thin line or a pill at rest
@@ -42,7 +42,8 @@ First release.
 - Point at the pet and the cursor turns into its treat; click to feed it. Can be turned off to let clicks through
 
 ### Setup
-- Install button: the island puts its own part into WSL and sets up the hooks after telling you what it will change. `ebbisle setup --remove` takes them out again
+- Install button: the island puts its own part into WSL and sets up the hooks after telling you what it will change.
+- Uninstall button: takes out the hooks, the part in WSL and starting with Windows, and asks whether to delete your settings and history too. If the part in WSL is deleted by hand, your agents keep working
 - Tells you when there is a new version and updates after you click. If the new version does not start, the old one comes back
 - Check button: shows whether WSL, the collector, and the usage and alerts of each account work, and what to do about what does not
-- Open log puts the latest records of the island and the collector in one file, without conversations or what other programs said
+- Open log puts the latest records of the island and the collector in one file, without conversations

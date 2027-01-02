@@ -35,7 +35,7 @@ pub enum About {
     Approval(String),
     /// 要到用量頁處理的事，例如安裝和更新。
     Usage,
-    /// 勿擾時錯過的：每一則的標題和內容。
+    /// 勿擾或隱藏時錯過的：每一則的標題和內容，急的在前。
     Missed(Vec<(String, String)>),
 }
 
@@ -178,13 +178,15 @@ impl Outbox {
         }
     }
 
-    /// 人在電腦前就當作看過了，只留還在等回覆的；離開了就交出要寄的文字。
+    /// 人在電腦前就當作看過了，只留還在等回覆的和出錯的；離開了就交出要寄的文字。
     /// `unsure`：螢幕剛鎖住，畫面上看不到，但還不算離開，先全部留著。
     pub fn collect(&mut self, away: bool, unsure: bool, sessions: &Sessions) -> Option<String> {
         if unsure && !away {
             return None;
         }
-        self.0.retain(|alert| sessions.still_true(alert) && (away || matches!(alert.about, Some(About::Session(_, State::Waiting) | About::Approval(_)))));
+        self.0.retain(|alert| {
+            sessions.still_true(alert) && (away || matches!(alert.about, Some(About::Session(_, State::Waiting | State::Failed) | About::Approval(_))))
+        });
         if !away || self.0.is_empty() {
             return None;
         }

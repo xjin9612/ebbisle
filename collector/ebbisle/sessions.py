@@ -14,7 +14,8 @@ from pathlib import PureWindowsPath
 from . import approvals, names, projects, terminals
 from .store import account_name, append_activity, data_dir, is_removed, load_json, locked, mirror, resend, save_json
 
-RUNNING, WAITING, DONE, IDLE, GONE = "running", "waiting", "done", "idle", None
+RUNNING, WAITING, FAILED, DONE, IDLE, GONE = "running", "waiting", "failed", "done", "idle", None
+ENDED = (FAILED, DONE, IDLE)
 FORGET_AFTER = 12 * 3600
 HEARTBEAT = 60  # 同一狀態下，最多多久記一次「還活著」
 QUIET = 30 * 60  # 這麼久沒動靜就當作停在那時，例如終端機被關掉、電腦睡眠
@@ -23,10 +24,15 @@ WAITING_KINDS = {"permission_prompt", "elicitation_dialog", "elicitation_url_dia
 # 使用者按 Esc 時不會有 Stop，只有 Interrupt
 COMMON = {"UserPromptSubmit": RUNNING, "PostToolUse": RUNNING, "Stop": DONE, "Interrupt": IDLE, "SessionEnd": GONE}
 EVENTS = {
-    "claude": {**COMMON, "PostToolUseFailure": RUNNING, "Notification": WAITING, "PermissionRequest": WAITING, "StopFailure": WAITING, "SubagentStop": RUNNING},
+    "claude": {**COMMON, "PostToolUseFailure": RUNNING, "Notification": WAITING, "PermissionRequest": WAITING, "StopFailure": FAILED, "SubagentStop": RUNNING},
     "codex": {**COMMON, "PermissionRequest": WAITING},
     # Antigravity 沒有「等待核准」的事件，只看得出開始和結束
     "agy": {"PreInvocation": RUNNING, "Stop": DONE},
+}
+# Claude 說的原因，小島看得懂的；說明文字可能夾帶對話內容，所以只記這個代號
+FAILURES = {
+    "rate_limit", "authentication_failed", "oauth_org_not_allowed", "account_on_hold", "billing_error", "invalid_request",
+    "model_not_found", "server_error", "max_output_tokens", "cloud_credential_error",
 }
 # 每一輪開始和結束時才查名稱，用工具時不查
 NAMED_AT = {"UserPromptSubmit", "PreInvocation", "Stop"}
@@ -90,6 +96,8 @@ def _change(tool: str, name: str, event: dict) -> tuple[str, str | None] | None:
             return None  # 還有背景工作
         if event.get("terminationReason") == "USER_CANCELED":
             state = IDLE
+        elif name == "Stop" and event.get("terminationReason") == "ERROR":
+            state = FAILED
     else:
         session = event.get("session_id")
         if event.get("agent_id"):
@@ -131,10 +139,10 @@ def _update(key: str, tool: str, state: str | None, event: dict, now: int, accou
         sessions = load_json(path).get("sessions", {})
         before = dict(sessions)
         old = sessions.pop(key, None)
-        if (not old or old["state"] in (DONE, IDLE)) and _event_name(event).startswith("PostToolUse"):
+        if (not old or old["state"] in ENDED) and _event_name(event).startswith("PostToolUse"):
             return  # 工具的消息晚到，那一輪或整個對話已經結束了
         if state is not GONE:
-            restarted = state == RUNNING and (not old or old["state"] in (DONE, IDLE))
+            restarted = state == RUNNING and (not old or old["state"] in ENDED)
             new_turn = restarted or not old or _event_name(event) == "UserPromptSubmit"
             sessions[key] = {
                 "tool": tool,
@@ -144,6 +152,8 @@ def _update(key: str, tool: str, state: str | None, event: dict, now: int, accou
                 "turn_started": now if new_turn else old["turn_started"],
                 "seen": now,
             }
+            if state == FAILED and event.get("error") in FAILURES:
+                sessions[key]["failure"] = event["error"]
             if account:
                 sessions[key]["account"] = account
             if state == RUNNING and old and sessions[key]["since"] == old["since"]:
