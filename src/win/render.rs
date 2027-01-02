@@ -1408,14 +1408,12 @@ mod tests {
             scenes.push(("Limits".into(), panel(Page::Settings, &extra, &clock, f32::MAX)));
             let list = [
                 ("Claude Code 在等你回覆", "用量收集器，已等 2 小時"),
-                ("Codex 做完了", "元件庫重構，花了 12 分鐘"),
                 ("Claude 5 小時額度剩 18%", "約 14:59 用完，16:20 重置"),
+                ("Codex 做完了", "元件庫重構，花了 12 分鐘"),
             ];
             let about = Some(About::Missed(list.map(|(title, body)| (title.into(), body.into())).into()));
-            scenes.push((
-                "Missed".into(),
-                toast(&Alert { title: "勿擾時有 3 則提醒".into(), body: String::new(), about, mood: None }, &data, clock.now, f32::MAX),
-            ));
+            scenes
+                .push(("Missed".into(), toast(&Alert { title: "錯過了 3 則提醒".into(), body: String::new(), about, mood: None }, &data, clock.now, f32::MAX)));
             scenes.push(("Checkup".into(), panel(Page::Settings, &checked, &clock, f32::MAX)));
             scenes.push(("Pill".into(), pill(&data, Pill::Tightest, &clock)));
             let mut asking = data.clone();

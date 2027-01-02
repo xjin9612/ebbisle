@@ -83,6 +83,8 @@ def _alerts(account: accounts.Account, heard: int, now: int, moved: str | None) 
         return _row(name, BAD, str(error))
     except (OSError, ValueError, TypeError, AttributeError) as error:
         return _row(name, BAD, t("看不懂 {file}：{error}", file=setup.file_of(account), error=error))
+    if problem == setup.OFF and account.tool == "agy":
+        return _row(name, BAD, t("設定檔裡的 ebbisle 是 enabled: false，所以沒有提醒。要用就改成 true"))
     if problem == setup.OFF:
         return _row(name, BAD, t("設定檔裡的 disableAllHooks 把提醒關掉了，請改成 false 或刪掉那一行"))
     if problem:

@@ -111,6 +111,8 @@ def problem(account: Account) -> str | None:
     config = json.loads(text or "{}")
     if account.tool == "claude" and config.get("disableAllHooks"):
         return OFF
+    if account.tool == "agy" and (config.get("ebbisle") or {}).get("enabled") is False:
+        return OFF
     before = _ours(config)
     _jobs()[account.tool][1](config, account, False)
     return None if before == _ours(config) else "changed"

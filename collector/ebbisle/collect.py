@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from . import __version__, activity, extra, install, providers, store, trend
 from .accounts import BadAccounts
-from .model import NotInstalled, Provider, ReadFailed
+from .model import NoLimits, NotInstalled, Provider, ReadFailed
 from .text import t
 
 SCHEMA = 1
@@ -27,8 +27,6 @@ def collect(only: list[str] | None = None, sources: list[Provider] | None = None
         before = _valid(store.load_json(latest))
         old = {p["id"]: p for p in before["providers"]}
         now = int(time.time())
-        for one, why in filter(None, results):
-            _note(one["id"], one["error"], (old.get(one["id"]) or {}).get("error"), why)
         newest = before.get("extra_at")
         # 另一個查詢先問到、卻比較晚存；額度和失敗的原因是同一批，都不採用
         late = isinstance(newest, (int, float)) and asked_at < newest <= time.time()
@@ -48,11 +46,18 @@ def collect(only: list[str] | None = None, sources: list[Provider] | None = None
             return extra.keep(last, failed) if failed else []
 
         times = before.get("seen") if isinstance(before.get("seen"), dict) else {}
+        # 什麼時候確定帳號沒有能顯示的額度；更早的對話紀錄不能再拿來用
+        emptied = before.get("emptied") if isinstance(before.get("emptied"), dict) else {}
         fresh = []
         for provider, found in zip(chosen, results, strict=True):
             last, more = old.get(provider.id), more_of(provider.id)
+            if found and found[0].get("final"):
+                emptied[provider.id] = now
             if found:
-                fresh.append(_expire(_with_extra(_newest(_keep_last(found[0], last), last, times.get(provider.id) or {}, now), more), now))
+                entry, why = found
+                entry = _newest(_keep_last(entry, last), last, times.get(provider.id) or {}, emptied.get(provider.id) or 0, now)
+                _note(provider.id, entry["error"], (last or {}).get("error"), why)
+                fresh.append(_expire(_with_extra(entry, more), now))
             elif more:  # 沒裝工具，但使用者的指令查得到
                 fresh.append(_expire(_with_extra(_blank(provider), more), now))
         asked = {p.id for p in chosen}
@@ -65,6 +70,7 @@ def collect(only: list[str] | None = None, sources: list[Provider] | None = None
         after |= {"providers": merged, "extra_error": failed, "extra_at": asked_at}
         # 每個額度最後的讀數時間；這次沒有回報，或暫時找不到工具的也留著
         after["seen"] = {id: times.get(id) or {} for id in current}
+        after["emptied"] = {id: at for id, at in emptied.items() if id in current}
         for one in merged:
             after["seen"][one["id"]] |= {w["id"]: w.get("as_of") or one["as_of"] for w in one["windows"] if not w.get("model")}
         store.append_history(before, after)
@@ -100,6 +106,8 @@ def _read(provider: Provider) -> tuple[dict, str | None] | None:
         return {**entry, **provider.read().to_dict()}, None
     except NotInstalled:
         return None
+    except NoLimits as error:
+        return {**entry, "error": str(error), "final": True}, error.brief
     except ReadFailed as error:
         return {**entry, "error": str(error)}, error.brief
     except BadAccounts as error:
@@ -133,13 +141,13 @@ def _note(name: str, error: str | None, last: str | None, brief: str | None) -> 
 
 def _keep_last(new: dict, old: dict | None) -> dict:
     """這次讀不到就沿用上次的數字；as_of 不變，畫面看得出是舊資料。"""
-    if new["error"] and old:
+    if not new.pop("final", False) and new["error"] and old:
         return {**new, "as_of": old["as_of"], "windows": [w for w in old["windows"] if not w.get("model")]}
     return new
 
 
-def _newest(new: dict, old: dict | None, seen: dict, now: int) -> dict:
-    """同時查兩次，或改讀對話紀錄時，這次的可能比上次舊；每個額度都留讀數時間較新的。"""
+def _newest(new: dict, old: dict | None, seen: dict, emptied: int, now: int) -> dict:
+    """同時查兩次，或改讀對話紀錄時，這次的可能比上次舊；每個額度都留讀數時間較新的。`emptied` 之前的額度都已經確定沒有了。"""
     if new["error"]:
         return new
     old = old or {"as_of": None, "windows": []}
@@ -157,12 +165,14 @@ def _newest(new: dict, old: dict | None, seen: dict, now: int) -> dict:
 
     def is_late(window: dict) -> bool:
         # 中間有一次沒有回報這一項，所以只剩時間可以比
-        return window["id"] not in last and window["as_of"] < (seen.get(window["id"]) or 0) <= now
+        return window["id"] not in last and any(window["as_of"] < at <= now for at in (seen.get(window["id"]) or 0, emptied))
 
     windows = [pick(w) for w in dated(new) if not is_late(w)]
     if old["as_of"] and new["as_of"] < old["as_of"] <= now:
         mine = {w["id"] for w in windows}
         windows += [w for id, w in last.items() if id not in mine]
+    if new["windows"] and not windows:  # 全部都太舊，等於這次沒有查到
+        return {**new, "as_of": old["as_of"], "error": old.get("error"), "windows": []}
     return {**new, "as_of": max([new["as_of"], *(w["as_of"] for w in windows)]), "windows": windows}
 
 

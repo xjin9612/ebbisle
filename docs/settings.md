@@ -63,7 +63,7 @@
 | 項目 | 填什麼 | 不填時 |
 |---|---|---|
 | `alerts.low` | 額度剩百分之幾時提醒，`0` 是不提醒 | `20` |
-| `alerts.waiting` | AI 等你回覆時提醒 | `true`（開） |
+| `alerts.waiting` | AI 等你回覆，或出錯停下來時提醒 | `true`（開） |
 | `alerts.done` | AI 做完時提醒 | `true`（開） |
 | `quiet.now` | 勿擾，直到關掉 | `false`（關） |
 | `quiet.daily` | 每天固定勿擾 | `false`（關） |

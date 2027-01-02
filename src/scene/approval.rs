@@ -126,7 +126,7 @@ fn answers(s: &mut Scene, row: Rect, id: &String, one: &Approval, data: &Data) {
         }
         Some(Stage::Sending(_)) => status(s, Some(Mark::Busy), t!("送出中")),
         Some(Stage::Done(Choice::Once)) => status(s, Some(Mark::Done), t!("已允許這一次")),
-        Some(Stage::Done(Choice::Always)) => status(s, Some(Mark::Done), t!("已允許，規則也加上了")),
+        Some(Stage::Done(Choice::Always)) => status(s, Some(Mark::Done), t!("已允許，規則也送出了")),
         Some(Stage::Done(Choice::Deny)) => status(s, Some(Mark::Done), t!("已拒絕")),
         Some(Stage::Done(Choice::Picked)) => status(s, Some(Mark::Done), t!("已回答")),
         None => {

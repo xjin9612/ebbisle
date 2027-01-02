@@ -48,6 +48,18 @@ class CheckTest(AccountBox):
         store.save_json(store.data_dir() / "sessions.json", {"sessions": {"claude:s": {"tool": "claude", "seen": NOW}}})
         self.assertEqual(self.rows()["Claude 的提醒"]["state"], "good")
 
+    def test_antigravity_hooks_you_turned_off(self):
+        file = self.home / ".gemini/config/hooks.json"
+        file.parent.mkdir(parents=True)
+        setup.run(False)
+        self.told("agy", NOW)
+        self.assertEqual(self.rows()["Antigravity 的提醒"]["state"], "good")
+        config = json.loads(file.read_text())
+        config["ebbisle"]["enabled"] = False
+        file.write_text(json.dumps(config))
+        row = self.rows()["Antigravity 的提醒"]
+        self.assertEqual((row["state"], row["fix"], "enabled" in row["detail"]), ("bad", False, True), "重新安裝也不會打開，所以不給「修好」")
+
     def test_finds_every_way_the_settings_can_be_broken(self):
         file = self.home / ".claude/settings.json"
         good = json.loads(file.read_text())

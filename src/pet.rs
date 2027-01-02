@@ -342,6 +342,7 @@ mod tests {
                     project: String::new(),
                     name: None,
                     state,
+                    failure: None,
                     since: at,
                     turn_started: at,
                     seen: at,

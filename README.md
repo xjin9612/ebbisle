@@ -79,7 +79,7 @@ By default ebbisle watches one account of each tool in WSL. To add a second Clau
 - **Open it**: point at the line. When an agent has just started waiting for you, it opens on the Work page.
 - **Go to a terminal**: click a job with “›” on the Work page, or Switch to it on an alert.
 - **Answer a prompt**: see [Approving on the island](#approving-on-the-island).
-- **Hide or quit**: click the tray icon. Running the program again brings a hidden island back. While it is hidden, no alerts pop up, but away notifications are still sent.
+- **Hide or quit**: click the tray icon. Running the program again brings a hidden island back. While it is hidden, no alerts pop up; bringing it back lists the work you still have to look at. Away notifications are still sent.
 - **Do not disturb**: turn it on from the tray icon, or set daily hours under Alerts on the settings page. No alerts pop up, not even permission prompts, and no away notifications are sent. What you missed is listed once at the end.
 - **Change its place or look**: under Appearance on the settings page.
 
@@ -90,7 +90,7 @@ The island hides while the window you are using is in full screen on the same mo
 - The line is as long as what is left of your tightest limit. It turns orange at 20% or less, or at 50% or less when you will run out before the reset.
 - Usage is checked every 5 minutes, or about every 30 while no agent is working. These checks don't start WSL. If it isn't running, you see the last numbers with their age; Refresh starts it.
 - You get an alert at 20% left (you can change this) and at 5%, when a limit that was at 20% or less has reset, and when a weekly limit resets within 24 hours with 30% or more unused.
-- You get one right away when an agent is waiting for you, and when a job that ran for at least a minute is done.
+- You get one right away when an agent is waiting for you or stopped with an error, and when a job that ran for at least a minute is done.
 
 ## Approving on the island
 
@@ -133,7 +133,7 @@ ebbisle has no telemetry and never reads your login tokens.
 
 - The island connects only to GitHub: once a day it asks for the latest version number (again after 6 hours if that fails), and it downloads an update when you click Update. It sends nothing about you, though GitHub sees your IP address. Turn off Tell me about new versions on the settings page to stop the automatic check.
 - The numbers come from the official tools (`codex app-server`, `agy usage`) and from files on your computer. The collector also reads the tools' session records, but keeps only limits, project folders, and the ids and names of sessions, not the conversations.
-- The hooks save only the tool, the account, the full path of the project folder, the id and name of the session, the state, the time and the terminal tab, not what you write. Session names are the ones you gave or the tools made up, and can hint at the topic.
+- The hooks save only the tool, the account, the full path of the project folder, the id and name of the session, the state, the kind of error, the time and the terminal tab, not what you write. Session names are the ones you gave or the tools made up, and can hint at the topic.
 - While Claude Code or Codex waits for your answer, the command, edit or question is kept on your computer. It is deleted once the hook is done, which can be after the command has finished if you answered in the terminal. If WSL is shut down before that, it is deleted the next time the island reads from WSL.
 - What `limits_command` reads and where it connects is up to your command.
 - Everything ebbisle saves stays on your computer, unless you set `away.command`: it gets the text of the alerts, which can name accounts, projects and sessions.

@@ -17,7 +17,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .. import __version__, shell
-from ..model import NotInstalled, Provider, ReadFailed, Reading, Window, window_label
+from ..model import NoLimits, NotInstalled, Provider, ReadFailed, Reading, Window, window_label
 from ..text import t
 
 TIMEOUT = 25
@@ -37,6 +37,8 @@ class Codex(Provider):
         env = shell.env_for(self.account, command[0], {"CODEX_HOME": home} if self.account.has_own_folder() else {})
         try:
             return Reading(int(time.time()), parse_live(ask(command, env, shell.folder(self.account))))
+        except NoLimits:
+            raise
         except ReadFailed:
             logged = from_logs(home)
             if logged:
@@ -81,6 +83,8 @@ def ask(command: list[str], env: dict, folder: Path | None) -> dict:
                 continue
             if "error" in message:
                 text = str(message["error"].get("message", ""))
+                if "chatgpt authentication" in text:
+                    raise NoLimits(t("用 API key 登入，沒有額度可以查"))
                 if "authentication" in text:
                     raise ReadFailed(t("尚未登入，請執行 codex login"))
                 raise ReadFailed(t("codex：{text}", text=text[:120]), brief=f"codex error {message['error'].get('code')}")
@@ -122,8 +126,10 @@ def parse_live(result: dict) -> list[Window]:
                     f"{limit_id}:{minutes or slot}", prefix + window_label(minutes),
                     raw["usedPercent"], raw.get("resetsAt"), minutes,
                 ))
+    if not windows and any((limit or {}).get("individualLimit") for limit in limits.values()):
+        raise NoLimits(t("這個帳號只有消費上限，還不支援顯示"))
     if not windows:
-        raise ReadFailed(t("codex 沒有回報額度，可能是用 API key 登入"))
+        raise ReadFailed(t("codex 沒有回報額度"))
     return windows
 
 

@@ -24,9 +24,9 @@ First release.
 - Launch page: continue the last session of a recent project in WSL or a Windows folder, start a new one in a new terminal tab, and run your own shortcuts
 
 ### Alerts
-- When a limit is nearly used up or has reset, when a weekly limit is about to go to waste, and when an agent needs you or is done
+- When a limit is nearly used up or has reset, when a weekly limit is about to go to waste, and when an agent needs you, stops with an error or is done
 - They can go to a command of your choice while you are away
-- Do not disturb: until you turn it off, or at set hours every day. What you missed is listed together when it ends
+- Do not disturb: until you turn it off, or at set hours every day. What you missed is listed together when it ends, what needs you first
 
 ### Island
 - Dark glass, light glass, liquid glass and solid black; a thin line or a pill at rest

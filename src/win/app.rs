@@ -709,8 +709,12 @@ impl App {
         self.raise(alerts);
     }
 
-    /// 自己發生的事：勿擾時先收著。
-    fn raise(&mut self, alerts: Vec<Alert>) {
+    /// 自己發生的事：勿擾和隱藏時先收著。
+    fn raise(&mut self, mut alerts: Vec<Alert>) {
+        if self.stowed {
+            alerts.retain(Alert::is_about_work);
+            return self.keep_for_later(alerts);
+        }
         if self.data.quiet { self.keep_for_later(alerts) } else { self.toasts.extend(alerts) }
     }
 

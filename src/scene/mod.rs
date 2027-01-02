@@ -786,7 +786,7 @@ pub fn toast(alert: &Alert, data: &Data, now: i64, max_height: f32) -> Scene {
     s
 }
 
-/// 勿擾結束後，一次列出錯過的。
+/// 勿擾結束或叫回小島後，一次列出錯過的。
 fn missed(title: &str, list: &[(String, String)], behind: usize) -> Scene {
     const SHOWN: usize = 6;
     const LINE: f32 = 24.0;
@@ -797,8 +797,7 @@ fn missed(title: &str, list: &[(String, String)], behind: usize) -> Scene {
     s.text(rect(TOAST_PAD, 20.0, w - wide - 12.0, 24.0), title, 15.0, true, Ink::Text, Align::Left);
     button(&mut s, rect(TOAST_PAD + w - wide, TOAST_PAD, wide, 32.0), &look);
     let mut y = 60.0;
-    // 後來的比較重要
-    for (title, body) in list.iter().rev().take(SHOWN) {
+    for (title, body) in list.iter().take(SHOWN) {
         let first = shorten(title, 13.0, w * 0.55);
         let used = text_width(&first, 13.0) + 12.0;
         s.text(rect(TOAST_PAD, y, used, LINE), first, 13.0, false, Ink::Text, Align::Left);
@@ -926,16 +925,21 @@ fn work_page(s: &mut Scene, data: &Data, clock: &Clock) -> f32 {
     // 要核准的另外列在前面，不必再列一次那個工作
     let list: Vec<_> = sessions.listed(clock.now).into_iter().filter(|(key, _)| !sessions.asks(key, clock.now)).collect();
     let count = |state| list.iter().filter(|(_, s)| s.state == state).count();
-    let (waiting, running, done) = (count(State::Waiting) + asked.len(), count(State::Running), count(State::Done));
+    let (waiting, failed) = (count(State::Waiting) + asked.len(), count(State::Failed));
+    let (running, done) = (count(State::Running), count(State::Done));
     if list.is_empty() && asked.is_empty() {
         return title(s, t!("沒有進行中的工作"), t!("在 WSL 用 Claude Code、Codex 或 agy 開始工作，就會出現在這裡"));
     }
     let running_now = || t!("{n} 個執行中", n = running);
     let just_done = || t!("{n} 個剛做完", n = done);
+    let stopped = || t!("{n} 個出錯停下來", n = failed);
     let rest = |parts: Vec<String>| if parts.is_empty() { t!("沒有其他工作") } else { t!("另外 {list}", list = parts.join(&t!("，"))) };
     let done_too = (done > 0).then(just_done);
     let (head, why) = if waiting > 0 {
-        (t!("{n} 個在等你", n = waiting), rest((running > 0).then(running_now).into_iter().chain(done_too).collect()))
+        let parts = [(failed > 0).then(stopped), (running > 0).then(running_now), done_too];
+        (t!("{n} 個在等你", n = waiting), rest(parts.into_iter().flatten().collect()))
+    } else if failed > 0 {
+        (stopped(), rest([(running > 0).then(running_now), done_too].into_iter().flatten().collect()))
     } else if running > 0 {
         (running_now(), rest(done_too.into_iter().collect()))
     } else {
@@ -957,6 +961,7 @@ fn work_page(s: &mut Scene, data: &Data, clock: &Clock) -> f32 {
         .map(|(key, one)| {
             let state = match one.state {
                 State::Waiting => Control::Badge(t!("等你回覆"), Ink::Hot),
+                State::Failed => Control::Badge(t!("出錯了"), Ink::Hot),
                 State::Running if one.is_quiet(clock.now) => Control::Badge(t!("很久沒動靜"), Ink::Dim),
                 State::Running => Control::Badge(t!("執行中"), Ink::Text),
                 _ => Control::Badge(t!("{ago}做完", ago = clock.ago(one.since)), Ink::Dim),
@@ -1404,7 +1409,7 @@ fn settings_page(s: &mut Scene, data: &Data) -> f32 {
                 s,
                 y,
                 vec![
-                    Row::new(t!("AI 等你回覆時提醒"), "", switch(now.alerts.waiting, &|s, on| s.alerts.waiting = on)),
+                    Row::new(t!("AI 等你回覆時提醒"), t!("出錯停下來時也會"), switch(now.alerts.waiting, &|s, on| s.alerts.waiting = on)),
                     Row::new(t!("AI 做完時提醒"), t!("工作超過 1 分鐘才提醒"), switch(now.alerts.done, &|s, on| s.alerts.done = on)),
                     Row::new(t!("額度快用完時提醒"), t!("剩 5% 時會再提醒一次"), Control::Pick(low.into())),
                 ],
@@ -1595,7 +1600,7 @@ fn usage_page(s: &mut Scene, data: &Data, clock: &Clock, compact: bool) -> f32 {
                 let beside = pair.iter().all(|window| below_width(window, as_of(window), clock) <= half);
                 for (n, window) in pair.iter().enumerate() {
                     let (x, w) = if beside { (LEFT + n as f32 * (half + GAP), half) } else { (LEFT, WIDE) };
-                    meter(s, rect(x, y, w, 0.0), window, as_of(window), clock);
+                    meter(s, rect(x, y, w, 0.0), window, provider.error.is_some() || window.error.is_some(), as_of(window), clock);
                     if !beside || n + 1 == pair.len() {
                         y += METER;
                     }
@@ -1638,10 +1643,17 @@ fn error(s: &mut Scene, y: f32, message: Option<&str>) -> f32 {
 }
 
 /// 一項額度：上面是名稱和剩多少，中間是進度條，下面是重置時間和要注意的事。
-fn meter(s: &mut Scene, at: Rect, window: &Window, as_of: i64, clock: &Clock) {
+/// `old`：這次沒有查到，數字是上次的。
+fn meter(s: &mut Scene, at: Rect, window: &Window, old: bool, as_of: i64, clock: &Clock) {
     const NUMBER: f32 = 20.0;
     let Rect { x, y, w, .. } = at;
-    let ink = if window.is_tight(as_of, clock.now) { Ink::Hot } else { Ink::Text };
+    let ink = if old {
+        Ink::Dim
+    } else if window.is_tight(as_of, clock.now) {
+        Ink::Hot
+    } else {
+        Ink::Text
+    };
     s.text(rect(x, y + 3.0, w * 0.5, 22.0), window.split_label().1, 13.0, false, Ink::Dim, Align::Left);
     let value = match (window.remaining(), window.remaining_amount) {
         (Some(left), _) => Some(format!("{left:.0}%")),
@@ -1650,12 +1662,14 @@ fn meter(s: &mut Scene, at: Rect, window: &Window, as_of: i64, clock: &Clock) {
     if let Some(value) = &value {
         // 粗體等寬數字每個 0.555 em，百分號 0.84 em
         let wide = value.chars().map(|c| if c == '%' { 0.84 } else { 0.555 }).sum::<f32>() * NUMBER + 5.0;
-        s.text(rect(x + w * 0.4, y + 3.0, w * 0.6 - wide, 22.0), t!("剩"), 13.0, false, Ink::Dim, Align::Right);
+        let left = if old { t!("上次剩") } else { t!("剩") };
+        s.text(rect(x + w * 0.4, y + 3.0, w * 0.6 - wide, 22.0), left, 13.0, false, Ink::Dim, Align::Right);
         s.text(rect(x + w * 0.4, y, w * 0.6, 26.0), value, NUMBER, true, ink, Align::Right);
     }
     s.bar(rect(x, y + 29.0, w, METER_BAR), window.remaining().unwrap_or(0.0), ink);
     let below = rect(x, y + 39.0, w, 19.0);
     let ((said, tone), resets) = below_words(window, as_of, clock);
+    let tone = if old && window.error.is_none() { Ink::Dim } else { tone };
     if !said.is_empty() {
         let room = w - resets.as_ref().map_or(0.0, |resets| text_width(resets, 13.0) + 12.0);
         s.text(below, shorten(&said, 13.0, room), 13.0, false, tone, if resets.is_some() { Align::Right } else { Align::Left });
@@ -2174,10 +2188,42 @@ pub(super) mod tests {
     }
 
     #[test]
+    fn numbers_from_last_time_look_different() {
+        let inks = |error: Option<&str>, all: bool| {
+            let mut usage = sample();
+            let provider = &mut usage.providers[0];
+            provider.windows.truncate(1);
+            if all {
+                provider.error = error.map(Into::into)
+            } else {
+                provider.windows[0].error = error.map(Into::into)
+            }
+            usage.providers.truncate(1);
+            let s = panel(Page::Usage, &Data { usage, ..Default::default() }, &CLOCK, f32::MAX);
+            let bars = s.items.iter().filter_map(|item| if let Item::Bar { ink, .. } = item { Some(*ink) } else { None }).collect::<Vec<_>>();
+            (bars, texts(&s).contains(&"上次剩"))
+        };
+        assert!(!inks(None, false).1 && inks(None, false).0 != [Ink::Dim]);
+        for all in [false, true] {
+            assert_eq!(inks(Some("連不上"), all), (vec![Ink::Dim], true));
+        }
+    }
+
+    #[test]
+    fn a_failed_turn_is_not_waiting_for_you() {
+        let mut data = Data { sessions: crate::sessions::tests::sample(NOW), ..Default::default() };
+        data.sessions.sessions.get_mut("claude:1").unwrap().state = crate::sessions::State::Failed;
+        let work = panel(Page::Work, &data, &CLOCK, f32::MAX);
+        let said = texts(&work);
+        assert!(said.contains(&"1 個出錯停下來") && said.contains(&"另外 1 個執行中，1 個剛做完") && said.contains(&"出錯了"), "{said:?}");
+        assert!(!said.contains(&"等你回覆"));
+    }
+
+    #[test]
     fn everything_missed_fits_in_one_alert() {
         for n in [2, 6, 40] {
             let list = vec![("Claude Code 在等你回覆".repeat(4), "很長的專案名稱，花了 9 分鐘".repeat(4)); n];
-            let alert = Alert { title: t!("勿擾時有 {n} 則提醒", n = n), body: String::new(), about: Some(About::Missed(list)), mood: None };
+            let alert = Alert { title: t!("錯過了 {n} 則提醒", n = n), body: String::new(), about: Some(About::Missed(list)), mood: None };
             let s = toast(&alert, &Data::default(), NOW, f32::MAX);
             inside(&s);
             assert!(s.h < 300.0 && s.items.iter().any(|item| matches!(item, Item::Text { text, .. } if text == "還有 34 則")) == (n == 40));

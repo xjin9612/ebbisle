@@ -17,7 +17,7 @@ import sys
 import time
 import zlib
 from collections.abc import Callable
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from .store import account_name, data_dir, is_removed, island_dir, island_settings, load_json, locked, mirror, save_json
 from .text import mark, t
@@ -223,7 +223,7 @@ def _describe(agent: str, event: dict, account: str) -> dict:
     return {
         "session": _session(event, account),
         "account": account_name(account) or {"codex": "Codex"}.get(agent),
-        "project": Path(event.get("cwd") or "").name,
+        "project": PureWindowsPath(event.get("cwd") or "").name,  # 兩種斜線都認得
         "what": t(VERBS[tool]) if tool in VERBS else t("使用 {tool}", tool=_visible(tool)),
         "text": _cut(text),
         "cut": len(text) > TEXT_LIMIT,  # 看不到全部，小島就不給允許的按鈕
